@@ -48,6 +48,11 @@ export const zhCN: Record<string, string> = {
   'home.folderServiceCount': '{n} 个服务',
   'home.poweredBy': 'Powered By LumiPulse',
 
+  // 维护计划
+  'maintenance.startsIn': '{when}开始',
+  'maintenance.startingSoon': '即将开始',
+  'maintenance.inProgress': '进行中',
+
   // 服务状态
   'status.operational': '正常',
   'status.degraded': '异常',

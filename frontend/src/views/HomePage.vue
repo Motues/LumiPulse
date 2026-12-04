@@ -14,7 +14,7 @@ import { useI18n } from '../composables/useI18n'
 
 const route = useRoute()
 const router = useRouter()
-const { t, formatDate, formatDateTime } = useI18n()
+const { t, formatDateWithWeekday, formatMaintenanceRange, formatMaintenanceStart } = useI18n()
 const summary = ref<SummaryResponse | null>(null)
 const incidents = ref<Incident[]>([])
 const loading = ref(true)
@@ -238,33 +238,58 @@ onUnmounted(() => {
 <template>
   <PublicHeader :on-subscribe="() => (showSubscribeModal = true)" />
 
-  <main class="max-w-[1000px] mx-auto px-6 py-8">
+  <main class="max-w-[864px] mx-auto px-6 pt-6 pb-10">
     <div v-if="loading" class="text-center py-20" style="color: var(--text-color); opacity: 0.4;">{{ t('common.loading') }}</div>
     <div v-else-if="error" class="text-center py-20 text-red-500">{{ error }}</div>
 
     <template v-else-if="summary">
       <!-- Hero Banner — 只在首页展示，服务详情页不出现 -->
       <section v-if="!isDetailView" :class="[
-        'rounded-lg p-8 mb-8 flex items-center justify-between relative overflow-hidden',
+        'rounded-2xl p-6 sm:p-8 mb-8 flex items-center gap-4 relative overflow-hidden',
         summary.overallStatus === 'operational'
           ? 'bg-[#f0fdf4] dark:bg-[#0a2e1a]'
           : 'bg-[#fef2f2] dark:bg-[#3a1111]'
       ]">
-        <div class="relative z-10">
-            <h1 :class="['text-3xl font-bold mb-1', summary.overallStatus === 'operational' ? 'text-[#2d7a47] dark:text-[#4ade80]' : 'text-[#9e1f1e] dark:text-[#f87171]']">
-              {{ summary.overallStatus === 'operational' ? t('home.allOperational') : t('home.outage') }}
-            </h1>
+        <div
+          class="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center flex-shrink-0"
+          :class="summary.overallStatus === 'operational'
+            ? 'bg-[#45ba65]/15 dark:bg-[#4ade80]/15'
+            : 'bg-[#df2d2a]/10 dark:bg-[#f87171]/15'"
+        >
+          <svg v-if="summary.overallStatus === 'operational'" class="w-6 h-6 text-[#2d7a47] dark:text-[#4ade80]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+          </svg>
+          <svg v-else class="w-6 h-6 text-[#9e1f1e] dark:text-[#f87171]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+          </svg>
+        </div>
+        <div class="relative z-10 min-w-0">
+          <h1 :class="['text-2xl sm:text-3xl font-bold tracking-tight', summary.overallStatus === 'operational' ? 'text-[#2d7a47] dark:text-[#4ade80]' : 'text-[#9e1f1e] dark:text-[#f87171]']">
+            {{ summary.overallStatus === 'operational' ? t('home.allOperational') : t('home.outage') }}
+          </h1>
         </div>
       </section>
 
-      <!-- Maintenance Plans (if any) — 仅首页展示，详情页不出现 -->
-      <section v-if="!isDetailView && summary.maintenances && summary.maintenances.length > 0" class="rounded-lg p-6 mb-8" style="border: 1px solid var(--button-border-color);">
-        <div>
-          <h3 class="text-base font-bold mb-2" style="color: var(--text-color);">{{ t('home.maintenances') }}</h3>
-          <div v-for="m in summary.maintenances" :key="m.id" class="mb-3 last:mb-0 pb-3 last:pb-0">
-            <p class="text-sm font-medium" style="color: var(--text-color);">{{ m.title }}</p>
-            <p class="text-xs mt-1" style="color: var(--text-color); opacity: 0.5;">
-              {{ formatDateTime(m.scheduledStart) }} {{ t('common.cst') }} - {{ formatDateTime(m.scheduledEnd) }} {{ t('common.cst') }}
+      <!-- Maintenance Plans (if any) — 蓝色系提示卡片，只在存在未来/进行中的维护计划时展示 -->
+      <section
+        v-if="!isDetailView && summary.maintenances && summary.maintenances.length > 0"
+        class="rounded-2xl p-5 sm:p-6 mb-8 bg-blue-50/80 dark:bg-blue-400/10 border border-blue-200/60 dark:border-blue-400/25"
+      >
+        <div class="min-w-0">
+          <h3 class="text-base font-bold mb-3 text-blue-700 dark:text-blue-300">{{ t('home.maintenances') }}</h3>
+          <div
+            v-for="(m, idx) in summary.maintenances"
+            :key="m.id"
+            :class="idx > 0 ? 'mt-4 pt-4 border-t border-blue-200/60 dark:border-blue-400/25' : ''"
+          >
+            <div class="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+              <p class="text-sm font-medium" style="color: var(--text-color);">{{ m.title }}</p>
+              <span class="text-xs font-medium flex-shrink-0 text-blue-600 dark:text-blue-300">
+                {{ formatMaintenanceStart(m.scheduledStart, m.scheduledEnd, m.status === 'in_progress') }}
+              </span>
+            </div>
+            <p class="text-xs mt-1 leading-relaxed" style="color: var(--text-color); opacity: 0.55;">
+              {{ formatMaintenanceRange(m.scheduledStart, m.scheduledEnd) }}
             </p>
             <p v-if="m.description" class="text-xs mt-1" style="color: var(--text-color); opacity: 0.5;">{{ m.description }}</p>
           </div>
@@ -280,23 +305,21 @@ onUnmounted(() => {
       />
 
       <!-- 分享链接失效：hash 对应不上任何首页可见的服务 -->
-      <section v-else-if="serviceNotFound" class="rounded-lg p-8 mb-8 text-center" style="border: 1px solid var(--button-border-color);">
+      <section v-else-if="serviceNotFound" class="rounded-2xl p-8 mb-8 text-center" style="border: 1px solid var(--button-border-color);">
         <p class="text-sm mb-3" style="color: var(--text-color); opacity: 0.6;">{{ t('common.notFoundService') }}</p>
         <button @click="closeService" class="text-sm font-medium text-emerald-600 dark:text-emerald-400 hover:opacity-80 transition-opacity">{{ t('common.backToStatus') }}</button>
       </section>
 
-      <!-- Service Status -->
-      <section v-else class="rounded-lg mb-8 pb-4" style="border: 1px solid var(--button-border-color);">
-        <div class="flex items-center justify-between p-6 pb-4 mb-4">
-          <h2 class="text-lg font-bold" style="color: var(--text-color);">{{ t('home.systemStatus') }}</h2>
-        </div>
+      <!-- Service Status：标题置于卡片外，卡片只承载服务列表 -->
+      <section v-else class="mb-10">
+        <h2 class="text-lg font-bold mb-4" style="color: var(--text-color);">{{ t('home.systemStatus') }}</h2>
 
-        <template v-for="(entry, idx) in homeEntries" :key="entry.key">
+        <div class="rounded-2xl" style="border: 1px solid var(--button-border-color);">
+        <template v-for="entry in homeEntries" :key="entry.key">
           <!-- 服务分组：默认展示融合信息，展开后展示各服务明细（融合信息消失） -->
           <div
             v-if="entry.kind === 'folder'"
-            class="px-6 pb-6 rounded-lg transition-colors"
-            :class="{ 'pt-4': idx > 0 }"
+            class="px-6 py-5"
           >
             <div class="flex items-center justify-between mb-3">
               <div class="flex items-center gap-1.5 min-w-0">
@@ -363,8 +386,7 @@ onUnmounted(() => {
           <!-- 未分组的服务 -->
           <div
             v-else
-            class="px-6 pb-6 rounded-lg transition-colors"
-            :class="{ 'pt-4': idx > 0 }"
+            class="px-6 py-5"
           >
             <div class="flex items-center justify-between mb-3">
               <div class="flex items-center min-w-0">
@@ -380,39 +402,44 @@ onUnmounted(() => {
             <ServiceMatrix :days="getServiceDays(entry.service.id)" :uptime="entry.service.uptime" :service-id="entry.service.id" :incidents-by-date="incidentsByDate" />
           </div>
         </template>
-      </section>
-
-      <!-- Past Incidents — 仅首页展示，详情页不出现 -->
-      <section v-if="!isDetailView && incidents.length > 0" class="mb-8">
-        <h2 class="text-lg font-bold mb-4" style="color: var(--text-color);">{{ t('home.pastIncidents') }}</h2>
-        <div v-for="inc in incidents" :key="inc.publicHash" class="rounded-lg p-6 mb-4 cursor-pointer border border-[color:var(--button-border-color)] hover:border-emerald-500/30 dark:hover:border-emerald-400/30 transition-colors" @click="router.push(`/incidents/${inc.publicHash}`)">
-          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <h3 class="text-base font-bold" :class="{
-                'text-red-500 dark:text-red-400': inc.impact === 'critical',
-                'text-orange-500 dark:text-orange-400': inc.impact === 'major',
-                'text-yellow-500 dark:text-yellow-400': inc.impact === 'minor',
-              }">{{ inc.title }}</h3>
-              <span v-if="inc.updates && inc.updates.length > 0" class="text-xs font-medium px-2 py-0.5 rounded" :class="{
-                'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400': inc.updates[inc.updates.length - 1].status === 'investigating' || inc.updates[inc.updates.length - 1].status === 'identified',
-                'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400': inc.updates[inc.updates.length - 1].status === 'monitoring',
-                'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400': inc.updates[inc.updates.length - 1].status === 'resolved',
-              }">{{ incidentStatusLabel(inc.updates[inc.updates.length - 1].status) }}</span>
-            </div>
-            <div class="text-sm font-medium" style="color: var(--text-color); opacity: 0.5;">{{ formatDate(inc.createdAt) }}</div>
-          </div>
-          <p v-if="inc.updates && inc.updates.length > 0" class="text-sm mt-2" style="color: var(--text-color); opacity: 0.5;">
-            {{ inc.updates[inc.updates.length - 1].content }}
-          </p>
         </div>
       </section>
 
-      <!-- No Maintenance — 仅首页展示，详情页不出现 -->
-      <section v-if="!isDetailView && (!summary.maintenances || summary.maintenances.length === 0)" class="rounded-lg p-6 mb-8" style="border: 1px solid var(--button-border-color);">
-        <div>
-          <h3 class="text-base font-bold mb-2" style="color: var(--text-color);">{{ t('home.maintenances') }}</h3>
-          <p class="text-sm mb-1" style="color: var(--text-color);">{{ t('home.noMaintenance') }}</p>
-          <p class="text-sm" style="color: var(--text-color); opacity: 0.5;">{{ t('home.noMaintenanceHint') }}</p>
+      <!-- Past Incidents — 仅首页展示，详情页不出现。单卡片列表 + 内嵌分割线 -->
+      <section v-if="!isDetailView && incidents.length > 0" class="mb-10">
+        <h2 class="text-lg font-bold mb-4" style="color: var(--text-color);">{{ t('home.pastIncidents') }}</h2>
+        <div class="rounded-2xl overflow-hidden" style="border: 1px solid var(--button-border-color);">
+          <template v-for="(inc, idx) in incidents" :key="inc.publicHash">
+            <div
+              class="px-6 py-5 cursor-pointer transition-colors hover:bg-[var(--card-hover)]"
+              @click="router.push(`/incidents/${inc.publicHash}`)"
+            >
+              <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <h3 class="text-base font-bold truncate" :class="{
+                    'text-red-500 dark:text-red-400': inc.impact === 'critical',
+                    'text-orange-500 dark:text-orange-400': inc.impact === 'major',
+                    'text-yellow-500 dark:text-yellow-400': inc.impact === 'minor',
+                  }">{{ inc.title }}</h3>
+                  <span v-if="inc.updates && inc.updates.length > 0" class="text-xs font-medium px-2 py-0.5 rounded flex-shrink-0" :class="{
+                    'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400': inc.updates[inc.updates.length - 1].status === 'investigating' || inc.updates[inc.updates.length - 1].status === 'identified',
+                    'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400': inc.updates[inc.updates.length - 1].status === 'monitoring',
+                    'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400': inc.updates[inc.updates.length - 1].status === 'resolved',
+                  }">{{ incidentStatusLabel(inc.updates[inc.updates.length - 1].status) }}</span>
+                </div>
+                <div class="text-sm font-medium flex-shrink-0" style="color: var(--text-color); opacity: 0.5;">{{ formatDateWithWeekday(inc.createdAt) }}</div>
+              </div>
+              <p v-if="inc.updates && inc.updates.length > 0" class="text-sm mt-2" style="color: var(--text-color); opacity: 0.5;">
+                {{ inc.updates[inc.updates.length - 1].content }}
+              </p>
+            </div>
+            <!-- 分割线与左右边框保持间距，末条不画 -->
+            <div
+              v-if="idx < incidents.length - 1"
+              class="h-px mx-6"
+              style="background-color: var(--button-border-color);"
+            />
+          </template>
         </div>
       </section>
     </template>
@@ -428,13 +455,6 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.header-btn {
-  color: var(--text-color);
-  border: 1px solid var(--button-border-color);
-  background-color: var(--bg-color);
-  transition: background-color 0.2s;
-}
-
 /**
  * 服务分组展开 / 收起的平滑动画。
  * 用 grid-template-rows 在 1fr 与 0fr 之间过渡，高度会跟着内容自适应，
@@ -460,25 +480,5 @@ onUnmounted(() => {
   .collapse-panel {
     transition: none;
   }
-}
-.header-btn:hover {
-  background-color: var(--button-hover-color);
-}
-.footer-link {
-  color: var(--text-color);
-  opacity: 0.5;
-}
-.footer-link:hover {
-  opacity: 1;
-}
-.timeline-dot {
-  position: absolute;
-  left: -5px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  z-index: 1;
 }
 </style>

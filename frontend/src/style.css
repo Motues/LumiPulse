@@ -11,6 +11,12 @@
   /* 维护中 / 计划内停机统一用蓝色，与故障的红色区分开 */
   --maintenance-color: #3b82f6;
   --maintenance-soft-color: #60a5fa;
+  /* 顶部悬浮导航的毛玻璃表面 */
+  --glass-bg: rgba(255, 255, 255, 0.72);
+  --glass-border: rgba(15, 23, 42, 0.08);
+  --glass-shadow: 0 10px 30px -12px rgba(15, 23, 42, 0.2);
+  /* 卡片内可点击行的悬浮底色 */
+  --card-hover: #f7f7f7;
 }
 
 :root.dark {
@@ -21,6 +27,10 @@
   --matrix-no-data: #1d1d1d;
   --maintenance-color: #60a5fa;
   --maintenance-soft-color: #93c5fd;
+  --glass-bg: rgba(10, 10, 10, 0.68);
+  --glass-border: rgba(255, 255, 255, 0.1);
+  --glass-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.65);
+  --card-hover: #141414;
   color-scheme: dark;
 }
 
@@ -28,6 +38,30 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   background-color: var(--bg-color);
   color: var(--text-color);
+}
+
+/**
+ * 顶部悬浮导航的毛玻璃表面。
+ * 背景使用半透明色 + backdrop-filter，滚动时能看到内容从栏底穿过。
+ * 不支持 backdrop-filter 的浏览器退回不透明背景，保证文字可读。
+ */
+.glass-bar {
+  background-color: var(--glass-bg);
+  border: 1px solid transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+/* 位于页面顶部时不显示边框和阴影，开始滚动后再出现 */
+.glass-bar.is-scrolled {
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-bar {
+    background-color: var(--bg-color);
+  }
 }
 
 .status-bar {

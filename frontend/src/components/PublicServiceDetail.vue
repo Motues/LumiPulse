@@ -18,7 +18,7 @@ const emit = defineEmits<{
   back: []
 }>()
 
-const { t, formatDateTime } = useI18n()
+const { t, formatFullDateTime } = useI18n()
 
 /**
  * 展示内容块由管理后台按服务配置（见 utils/homepageBlocks.ts）：
@@ -64,7 +64,7 @@ const cert = computed(() => {
   const days = certRemainingDays(iso)
   return {
     level,
-    expiresAt: formatDateTime(iso),
+    expiresAt: formatFullDateTime(iso),
     remaining: days !== null && days < 0 ? t('service.certExpired') : t('service.certRemaining', { n: Math.max(0, Math.floor(days ?? 0)) }),
   }
 })
@@ -128,79 +128,88 @@ watch(() => [props.service.publicHash, props.service.homepageBlocks], loadLatenc
 
 <template>
   <div>
-    <div class="flex items-center mb-4">
-      <button @click="emit('back')" class="flex items-center gap-1.5 text-sm transition-colors text-[color:var(--text-color)] opacity-50 hover:opacity-80">
+    <div class="flex items-center mb-5">
+      <button @click="emit('back')" class="inline-flex items-center gap-1.5 text-sm transition-opacity text-[color:var(--text-color)] opacity-50 hover:opacity-80">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg>
         {{ t('common.backToStatus') }}
       </button>
     </div>
 
-    <!-- Info card -->
-    <div class="rounded-lg p-6 mb-6" style="border: 1px solid var(--button-border-color);">
-      <div class="flex items-start justify-between mb-4">
-        <div>
-          <h2 class="text-lg font-bold" style="color: var(--text-color);">{{ service.name }}</h2>
-          <a v-if="service.url" :href="service.url" target="_blank" class="text-sm transition-colors text-[color:var(--text-color)] opacity-50 hover:text-emerald-500 dark:hover:text-emerald-400 mt-1 inline-block">{{ service.url }}</a>
-        </div>
-        <div class="flex items-center gap-1.5 text-sm font-medium" :class="{
+    <!-- 服务标题：标题移出卡片，与系统状态页保持一致 -->
+    <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-5">
+      <div class="min-w-0">
+        <h1 class="text-2xl font-bold tracking-tight" style="color: var(--text-color);">{{ service.name }}</h1>
+        <a
+          v-if="service.url"
+          :href="service.url"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-sm transition-colors text-[color:var(--text-color)] opacity-50 hover:text-emerald-500 dark:hover:text-emerald-400 mt-1 inline-block break-all"
+        >{{ service.url }}</a>
+      </div>
+      <div
+        class="flex items-center gap-1.5 text-sm font-medium self-start flex-shrink-0 px-3 py-1.5 rounded-full"
+        style="border: 1px solid var(--button-border-color);"
+        :class="{
           'text-[#45ba65] dark:text-[#4ade80]': service.status === 'operational',
           'text-[#f9ac05] dark:text-[#fbbf24]': service.status === 'degraded',
           'text-[#df2d2a] dark:text-[#f87171]': service.status === 'outage',
-        }">
-          <div class="w-2 h-2 rounded-full" :style="{ backgroundColor: statusColors[service.status] }" />
-          {{ statusText(service.status) }}
-        </div>
+        }"
+      >
+        <div class="w-2 h-2 rounded-full" :style="{ backgroundColor: statusColors[service.status] }" />
+        {{ statusText(service.status) }}
       </div>
-      <!-- 指标区：在线率 / 响应时间、探测频率、证书到期均可在管理后台按服务关闭 -->
-      <div v-if="showMetrics || showInterval || showCert" class="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
-        <div v-if="showMetrics">
-          <div class="mb-1" style="color: var(--text-color); opacity: 0.4;">{{ t('service.uptime') }}</div>
-          <div class="font-medium" :class="service.uptime >= 99.9 ? 'text-emerald-600 dark:text-emerald-400' : ''" :style="service.uptime < 99.9 ? 'color: var(--text-color);' : ''">{{ service.uptime.toFixed(2) }}%</div>
-        </div>
-        <div v-if="showMetrics">
-          <div class="mb-1" style="color: var(--text-color); opacity: 0.4;">{{ t('service.responseTime') }}</div>
-          <div class="font-medium" style="color: var(--text-color);">{{ service.latency }}ms</div>
-        </div>
-        <div v-if="showInterval">
-          <div class="mb-1" style="color: var(--text-color); opacity: 0.4;">{{ t('service.probeInterval') }}</div>
-          <div class="font-medium" style="color: var(--text-color);">{{ service.interval }}s</div>
-        </div>
-        <div v-if="showCert && cert">
-          <div class="mb-1" style="color: var(--text-color); opacity: 0.4;">{{ t('service.certExpiry') }}</div>
-          <div class="font-medium" :class="certColorClass[cert.level]" :style="cert.level === 'ok' ? 'color: var(--text-color);' : ''">
-            {{ cert.expiresAt }}
-            <span class="text-xs opacity-60">· {{ cert.remaining }}</span>
-          </div>
+    </div>
+
+    <!-- 指标：直接平铺展示，不再套卡片 -->
+    <div v-if="showMetrics || showInterval || showCert" class="grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-5 text-sm">
+      <div v-if="showMetrics">
+        <div class="mb-1" style="color: var(--text-color); opacity: 0.4;">{{ t('service.uptime') }}</div>
+        <div class="text-base font-semibold" :class="service.uptime >= 99.9 ? 'text-emerald-600 dark:text-emerald-400' : ''" :style="service.uptime < 99.9 ? 'color: var(--text-color);' : ''">{{ service.uptime.toFixed(2) }}%</div>
+      </div>
+      <div v-if="showMetrics">
+        <div class="mb-1" style="color: var(--text-color); opacity: 0.4;">{{ t('service.responseTime') }}</div>
+        <div class="text-base font-semibold" style="color: var(--text-color);">{{ service.latency }}ms</div>
+      </div>
+      <div v-if="showInterval">
+        <div class="mb-1" style="color: var(--text-color); opacity: 0.4;">{{ t('service.probeInterval') }}</div>
+        <div class="text-base font-semibold" style="color: var(--text-color);">{{ service.interval }}s</div>
+      </div>
+      <div v-if="showCert && cert">
+        <div class="mb-1" style="color: var(--text-color); opacity: 0.4;">{{ t('service.certExpiry') }}</div>
+        <div class="text-sm sm:text-base font-semibold" :class="certColorClass[cert.level]" :style="cert.level === 'ok' ? 'color: var(--text-color);' : ''">
+          <div>{{ cert.expiresAt }}</div>
+          <div class="text-xs font-normal opacity-60 mt-0.5">{{ cert.remaining }}</div>
         </div>
       </div>
     </div>
 
-    <!-- Latency chart -->
-    <div v-if="showLatency" class="rounded-lg p-6 mb-6" style="border: 1px solid var(--button-border-color);">
+    <!-- Latency chart：分类之间用横线分隔，内容直接平铺 -->
+    <section v-if="showLatency" class="mt-8 pt-8 border-t" style="border-color: var(--button-border-color);">
       <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-        <h3 class="font-bold" style="color: var(--text-color);">{{ t('service.latency24h') }}</h3>
+        <h2 class="text-lg font-bold" style="color: var(--text-color);">{{ t('service.latency24h') }}</h2>
         <div v-if="chartStats" class="flex items-center gap-3 text-xs" style="color: var(--text-color); opacity: 0.55;">
           <span v-if="chartStats.failures > 0" class="text-[#df2d2a] dark:text-[#f87171]">{{ t('service.failures', { n: chartStats.failures }) }}</span>
           <span v-if="stats">{{ t('service.latencySamples', { n: stats.samples }) }}</span>
         </div>
       </div>
       <!-- 分位数摘要：均值会被尖峰平均掉，p95/p99 用来暴露长尾 -->
-      <div v-if="stats" class="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm mb-5">
+      <div v-if="stats" class="grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-5 text-sm mb-5">
         <div>
           <div class="mb-1" style="color: var(--text-color); opacity: 0.4;">{{ t('service.avgLatency') }}</div>
-          <div class="font-medium" style="color: var(--text-color);">{{ Math.round(stats.avg) }}ms</div>
+          <div class="text-base font-semibold" style="color: var(--text-color);">{{ Math.round(stats.avg) }}ms</div>
         </div>
         <div>
           <div class="mb-1" style="color: var(--text-color); opacity: 0.4;">{{ t('service.p95') }}</div>
-          <div class="font-medium" style="color: var(--text-color);">{{ Math.round(stats.p95) }}ms</div>
+          <div class="text-base font-semibold" style="color: var(--text-color);">{{ Math.round(stats.p95) }}ms</div>
         </div>
         <div>
           <div class="mb-1" style="color: var(--text-color); opacity: 0.4;">{{ t('service.p99') }}</div>
-          <div class="font-medium" style="color: var(--text-color);">{{ Math.round(stats.p99) }}ms</div>
+          <div class="text-base font-semibold" style="color: var(--text-color);">{{ Math.round(stats.p99) }}ms</div>
         </div>
         <div>
           <div class="mb-1" style="color: var(--text-color); opacity: 0.4;">{{ t('service.peak') }}</div>
-          <div class="font-medium" style="color: var(--text-color);">{{ stats.max }}ms</div>
+          <div class="text-base font-semibold" style="color: var(--text-color);">{{ stats.max }}ms</div>
         </div>
       </div>
       <div v-if="loading" class="text-center py-12" style="color: var(--text-color); opacity: 0.4;">{{ t('common.loading') }}</div>
@@ -213,17 +222,18 @@ watch(() => [props.service.publicHash, props.service.homepageBlocks], loadLatenc
         :interval-min="intervalMin"
         ring-color="var(--bg-color)"
       />
-    </div>
+    </section>
 
     <!-- Response time heatmap -->
-    <div v-if="showHeatmap" class="rounded-lg p-6 mb-6" style="border: 1px solid var(--button-border-color);">
-      <LatencyHeatmap :service-hash="service.publicHash" :days="7" />
-    </div>
+    <section v-if="showHeatmap" class="mt-8 pt-8 border-t" style="border-color: var(--button-border-color);">
+      <h2 class="text-lg font-bold mb-4" style="color: var(--text-color);">{{ t('service.heatmap') }}</h2>
+      <LatencyHeatmap :service-hash="service.publicHash" :days="7" hide-title />
+    </section>
 
     <!-- Service history matrix -->
-    <div v-if="showHistory" class="rounded-lg p-6" style="border: 1px solid var(--button-border-color);">
-      <h3 class="font-bold mb-4" style="color: var(--text-color);">{{ t('service.history') }}</h3>
+    <section v-if="showHistory" class="mt-8 pt-8 border-t" style="border-color: var(--button-border-color);">
+      <h2 class="text-lg font-bold mb-4" style="color: var(--text-color);">{{ t('service.history') }}</h2>
       <ServiceMatrix :days="dailyDays" :uptime="service.uptime" />
-    </div>
+    </section>
   </div>
 </template>

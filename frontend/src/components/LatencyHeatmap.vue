@@ -20,8 +20,11 @@ const props = withDefaults(defineProps<{
   serviceHash: string
   /** 展示天数，默认 7 天 */
   days?: number
+  /** 公共状态页会把标题移到卡片外，此时只保留色阶图例 */
+  hideTitle?: boolean
 }>(), {
   days: 7,
+  hideTitle: false,
 })
 
 const { t, locale } = useI18n()
@@ -287,21 +290,19 @@ watch(() => [props.serviceHash, props.days], load)
 
 <template>
   <div>
-    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-      <h3 class="font-bold" style="color: var(--text-color);">{{ t('service.heatmap') }}</h3>
-      <div class="flex items-center gap-2 text-xs" style="color: var(--text-color); opacity: 0.5;">
-        <span>{{ t('service.heatmapFast') }}</span>
-        <span
-          class="inline-block h-2.5 rounded-full"
-          style="width: 84px; background: linear-gradient(to right, hsl(145,68%,45%), hsl(87,68%,45%), hsl(44,68%,45%), hsl(0,68%,45%));"
-        />
-        <span>{{ t('service.heatmapSlow') }}</span>
-        <span v-if="scaleMax > 0">({{ scaleMin }}~{{ scaleMax }}ms)</span>
-      </div>
-    </div>
+    <h3 v-if="!hideTitle" class="font-bold mb-2" style="color: var(--text-color);">{{ t('service.heatmap') }}</h3>
     <p class="text-xs mb-3" style="color: var(--text-color); opacity: 0.45;">
       {{ isNarrow ? t('service.heatmapHintNarrow') : t('service.heatmapHint') }}
     </p>
+    <div class="flex flex-wrap items-center gap-2 text-xs mb-3" style="color: var(--text-color); opacity: 0.5;">
+      <span>{{ t('service.heatmapFast') }}</span>
+      <span
+        class="inline-block h-2.5 rounded-full"
+        style="width: 84px; background: linear-gradient(to right, hsl(145,68%,45%), hsl(87,68%,45%), hsl(44,68%,45%), hsl(0,68%,45%));"
+      />
+      <span>{{ t('service.heatmapSlow') }}</span>
+      <span v-if="scaleMax > 0">({{ scaleMin }}~{{ scaleMax }}ms)</span>
+    </div>
 
     <div v-if="loading" class="text-center py-10 text-sm" style="color: var(--text-color); opacity: 0.4;">
       {{ t('common.loading') }}

@@ -83,6 +83,9 @@ export const isChinese = computed(() => locale.value === 'zh-CN')
 
 const dateTimeOpts: Intl.DateTimeFormatOptions = { timeZone: 'Asia/Shanghai' }
 
+/** 时区后缀用不换行空格，避免「Asia/Shanghai」被单独挤到下一行 */
+const TIMEZONE_SUFFIX = ' ·\u00A0Asia/Shanghai'
+
 function intlLocale(): string {
   return locale.value
 }
@@ -117,16 +120,107 @@ export function formatDateTime(iso: string): string {
   return `${formatDate(iso)} ${formatTime(iso)}`
 }
 
-/** 矩阵格子的日期，例如「2026年5月20日」/「May 20」 */
-export function formatMatrixDate(iso: string): string {
+/** 带星期的上海日期，例如「2026年5月20日星期三」/「Wednesday, May 20, 2026」 */
+export function formatDateWithWeekday(iso: string): string {
+  if (!iso) return ''
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleDateString(intlLocale(), {
-    timeZone: 'Asia/Shanghai',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
+  const date = formatDate(iso)
+  const weekday = d.toLocaleDateString(intlLocale(), {
+    ...dateTimeOpts,
+    weekday: 'long',
   })
+  return locale.value === 'zh-CN' ? `${date}${weekday}` : `${weekday}, ${date}`
+}
+
+/** 24 小时制时间，例如「06:28」 */
+function formatClockTime(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  return d.toLocaleTimeString(intlLocale(), {
+    ...dateTimeOpts,
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
+}
+
+/** 带星期的上海时间，例如「2026年12月4日星期五 06:28」/「Friday, December 4, 2026 06:28」 */
+function formatWeekdayDateTime(iso: string): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  return `${formatDateWithWeekday(iso)} ${formatClockTime(iso)}`
+}
+
+/** 公开页完整时间，例如「2026年12月4日星期五 06:28 · Asia/Shanghai」 */
+export function formatFullDateTime(iso: string): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  return `${formatWeekdayDateTime(iso)}${TIMEZONE_SUFFIX}`
+}
+
+/** 公开页仅时间，例如「06:28 · Asia/Shanghai」 */
+export function formatTimeWithZone(iso: string): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  return `${formatClockTime(iso)}${TIMEZONE_SUFFIX}`
+}
+
+/** 维护窗口，例如「2026年12月4日星期五 06:28 ~ 2026年12月4日星期五 06:34 (6min) · Asia/Shanghai」 */
+export function formatMaintenanceRange(startIso: string, endIso: string): string {
+  if (!startIso || !endIso) return ''
+  const start = new Date(startIso)
+  const end = new Date(endIso)
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+    return `${startIso} ~ ${endIso}`
+  }
+  const minutes = Math.max(0, Math.round((end.getTime() - start.getTime()) / 60000))
+  return `${formatWeekdayDateTime(startIso)} ~ ${formatWeekdayDateTime(endIso)} (${formatCompactDuration(minutes)})${TIMEZONE_SUFFIX}`
+}
+
+/** 紧凑时长：6min / 1h 30m / 6d 5h */
+function formatCompactDuration(minutes: number): string {
+  if (minutes < 60) return `${minutes}min`
+  const days = Math.floor(minutes / 1440)
+  const hours = Math.floor((minutes % 1440) / 60)
+  const mins = minutes % 60
+  if (days > 0) return `${days}d${hours > 0 ? ` ${hours}h` : ''}`
+  return `${hours}h${mins > 0 ? ` ${mins}m` : ''}`
+}
+
+/** 维护开始倒计时，例如「6天后开始」/「Starts in 6 days」；已到开始时间则显示进行中 */
+export function formatMaintenanceStart(startIso: string, endIso: string, inProgress = false): string {
+  if (!startIso) return ''
+  const start = new Date(startIso).getTime()
+  const end = new Date(endIso).getTime()
+  if (Number.isNaN(start)) return ''
+  const now = Date.now()
+  if (inProgress || (now >= start && now <= end)) return t('maintenance.inProgress')
+  if (now >= start) return ''
+  const diffMin = Math.ceil((start - now) / 60000)
+  if (diffMin <= 1) return t('maintenance.startingSoon')
+  let value = diffMin
+  let unit: Intl.RelativeTimeFormatUnit = 'minute'
+  if (diffMin >= 60) {
+    const hours = Math.round(diffMin / 60)
+    if (hours >= 24) {
+      value = Math.max(1, Math.round(diffMin / 1440))
+      unit = 'day'
+    } else {
+      value = Math.max(1, hours)
+      unit = 'hour'
+    }
+  }
+  const when = new Intl.RelativeTimeFormat(intlLocale(), { numeric: 'auto' }).format(value, unit)
+  return t('maintenance.startsIn', { when })
+}
+
+/** 矩阵格子的日期（含星期），例如「2026年5月20日星期三」/「Wednesday, May 20, 2026」 */
+export function formatMatrixDate(iso: string): string {
+  return formatDateWithWeekday(iso)
 }
 
 /** 时长文案，例如「1小时20分钟」/「1h 20m」 */
@@ -151,8 +245,13 @@ export function useI18n() {
     t,
     setLocale,
     formatDate,
+    formatDateWithWeekday,
     formatTime,
+    formatTimeWithZone,
     formatDateTime,
+    formatFullDateTime,
+    formatMaintenanceRange,
+    formatMaintenanceStart,
     formatMatrixDate,
     formatDuration,
   }

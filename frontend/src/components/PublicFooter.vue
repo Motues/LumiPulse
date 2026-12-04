@@ -17,7 +17,7 @@ const LANGUAGES: { value: Locale; label: string }[] = [
 
 <template>
   <footer style="background-color: var(--bg-color);" class="mt-4">
-    <div class="max-w-[1000px] mx-auto px-6 py-8 flex flex-col md:flex-row justify-between items-center gap-4">
+    <div class="max-w-[864px] mx-auto px-6 py-10 flex flex-col md:flex-row justify-between items-center gap-4">
       <div class="text-sm">
         <a href="https://github.com/Motues/LumiPulse" target="_blank" rel="noopener noreferrer" class="footer-link transition-opacity">{{ t('home.poweredBy') }}</a>
       </div>

@@ -48,6 +48,11 @@ export const enUS: Record<string, string> = {
   'home.folderServiceCount': '{n} services',
   'home.poweredBy': 'Powered By LumiPulse',
 
+  // Maintenance plans
+  'maintenance.startsIn': 'Starts {when}',
+  'maintenance.startingSoon': 'Starting soon',
+  'maintenance.inProgress': 'In progress',
+
   // Service status
   'status.operational': 'Operational',
   'status.degraded': 'Degraded',

@@ -111,12 +111,12 @@ function dateKey(index: number, total: number): string {
 
 <template>
   <div class="relative">
-    <div :class="['flex gap-[2px] w-full', compact ? 'h-5' : 'h-8']">
+    <div :class="['flex gap-[2px] w-full', compact ? 'h-5' : 'h-6']">
       <div
         v-for="(pair, i) in days"
         :key="i"
         :style="{ backgroundColor: getCellColor(pair) }"
-        class="flex-1 h-full rounded-[1px] cursor-pointer hover:brightness-110 hover:scale-y-110"
+        class="flex-1 h-full rounded-[2px] cursor-pointer hover:brightness-110 hover:scale-y-110"
         style="transition: background-color 0.15s ease, transform 0.1s ease, filter 0.1s ease;"
         @mouseenter="onCellEnter($event, i)"
         @mouseleave="onCellLeave"
@@ -126,7 +126,7 @@ function dateKey(index: number, total: number): string {
     <!-- Tooltip -->
     <div
       v-if="hoveredIndex >= 0"
-      class="fixed z-50 rounded-lg shadow-lg px-4 py-3"
+      class="fixed z-50 rounded-xl shadow-lg px-4 py-3"
       :style="{ left: tooltipX + 'px', top: tooltipY + 'px', transform: 'translateX(-50%) translateY(-100%)', width: '260px', backgroundColor: 'var(--bg-color)', border: '1px solid var(--button-border-color)' }"
       @mouseenter="onTooltipEnter"
       @mouseleave="onTooltipLeave"
@@ -141,26 +141,23 @@ function dateKey(index: number, total: number): string {
 
       <template v-if="days[hoveredIndex]">
         <template v-if="days[hoveredIndex][0] === -1">
-          <div class="flex items-center gap-2 text-sm" style="color: var(--text-color); opacity: 0.5;">
-            <span class="w-2.5 h-2.5 rounded-full inline-block flex-shrink-0" :style="{ backgroundColor: getColorForDowntime(-1) }" />
+          <div class="text-sm" style="color: var(--text-color); opacity: 0.5;">
             {{ t('status.noData') }}
           </div>
         </template>
         <template v-else-if="days[hoveredIndex][1] > 0">
-          <div class="flex items-center gap-2 text-sm font-medium" :style="{ color: getTooltipColor(days[hoveredIndex]) }">
-            <span class="w-2.5 h-2.5 rounded-full inline-block flex-shrink-0" :style="{ backgroundColor: getTooltipColor(days[hoveredIndex]) }" />
+          <div class="text-sm font-medium" :style="{ color: getTooltipColor(days[hoveredIndex]) }">
             {{ t('status.downtimeLabel', { duration: formatDuration(days[hoveredIndex][1]) }) }}
           </div>
           <!-- 同一天既有真实故障又有计划内停机时，把维护期的部分单独标出来 -->
-          <div v-if="days[hoveredIndex][3] > 0" class="flex items-center gap-2 text-xs mt-1 text-[color:var(--maintenance-color)]">
-            <span class="w-2 h-2 rounded-full inline-block flex-shrink-0" :style="{ backgroundColor: 'var(--maintenance-color)' }" />
+          <div v-if="days[hoveredIndex][3] > 0" class="text-xs mt-1 text-[color:var(--maintenance-color)]">
             {{ t('status.maintenanceExtraLabel', { duration: formatDuration(days[hoveredIndex][3]) }) }}
           </div>
           <template v-if="incidentsByDate && serviceId">
             <div
               v-for="inc in (incidentsByDate.get(dateKey(hoveredIndex, days.length)) || []).filter(i => i.serviceId === serviceId || (i.affectedServices && i.affectedServices.split(',').map(Number).includes(serviceId!)))"
               :key="inc.publicHash"
-              class="text-xs font-bold mt-1 ml-4.5 px-2 py-1 rounded cursor-pointer transition-colors hover:bg-[var(--button-hover-color)]"
+              class="text-xs font-bold mt-1 -mx-2 px-2 py-1 rounded cursor-pointer transition-colors hover:bg-[var(--button-hover-color)]"
               :class="{
                 'text-red-500 dark:text-red-400': inc.impact === 'critical',
                 'text-orange-500 dark:text-orange-400': inc.impact === 'major',
@@ -174,14 +171,12 @@ function dateKey(index: number, total: number): string {
         </template>
         <!-- 只有维护窗口内的失败：计划内停机，用蓝色而不是红色 -->
         <template v-else-if="days[hoveredIndex][3] > 0">
-          <div class="flex items-center gap-2 text-sm font-medium text-[color:var(--maintenance-color)]">
-            <span class="w-2.5 h-2.5 rounded-full inline-block flex-shrink-0" :style="{ backgroundColor: 'var(--maintenance-color)' }" />
+          <div class="text-sm font-medium text-[color:var(--maintenance-color)]">
             {{ t('status.maintenanceDowntimeLabel', { duration: formatDuration(days[hoveredIndex][3]) }) }}
           </div>
         </template>
         <template v-else>
-          <div class="flex items-center gap-2 text-sm" :style="{ color: getColorForDowntime(0) }">
-            <span class="w-2.5 h-2.5 rounded-full inline-block flex-shrink-0" :style="{ backgroundColor: getColorForDowntime(0) }" />
+          <div class="text-sm" :style="{ color: getColorForDowntime(0) }">
             {{ t('status.healthyToday') }}
           </div>
         </template>
@@ -189,7 +184,7 @@ function dateKey(index: number, total: number): string {
     </div>
 
     <!-- Bottom legend -->
-    <div v-if="!hideLegend" class="flex items-center text-xs font-medium mt-1 tracking-tight">
+    <div v-if="!hideLegend" class="flex items-center text-xs font-medium mt-1.5 tracking-tight">
       <span class="flex-shrink-0" style="color: var(--text-color); opacity: 0.4;">{{ t('status.daysAgo', { n: days.length }) }}</span>
       <span class="flex-1 mx-2 h-px" style="background-color: var(--button-border-color);" />
       <span class="font-semibold flex-shrink-0" :style="{ color: getUptimeColor(uptime) }">{{ t('status.uptimeLabel', { n: uptime.toFixed(1) }) }}</span>

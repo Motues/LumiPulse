@@ -10,7 +10,7 @@ import { useI18n } from '../composables/useI18n'
 
 const route = useRoute()
 const router = useRouter()
-const { t, formatDateTime, formatTime } = useI18n()
+const { t, formatFullDateTime, formatTimeWithZone } = useI18n()
 
 const incident = ref<Incident | null>(null)
 const serviceNames = ref<string[]>([])
@@ -74,12 +74,12 @@ onMounted(async () => {
 <template>
   <PublicHeader :on-subscribe="() => (showSubscribeModal = true)" />
 
-  <main class="max-w-[1000px] mx-auto px-6 py-8">
+  <main class="max-w-[864px] mx-auto px-6 pt-6 pb-10">
     <div v-if="loading" class="text-center py-20" style="color: var(--text-color); opacity: 0.4;">{{ t('common.loading') }}</div>
     <div v-else-if="error" class="text-center py-20 text-red-500">{{ error }}</div>
 
     <template v-else-if="incident">
-      <div class="flex items-center mb-6">
+      <div class="flex items-center mb-5">
         <button @click="router.push('/')" class="flex items-center gap-1.5 text-sm transition-opacity" style="color: var(--text-color); opacity: 0.5;" @mouseenter="($event.currentTarget as HTMLElement).style.opacity = '0.8'" @mouseleave="($event.currentTarget as HTMLElement).style.opacity = '0.5'">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg>
           {{ t('common.backToStatus') }}
@@ -87,7 +87,7 @@ onMounted(async () => {
       </div>
 
       <!-- Info card -->
-      <div class="rounded-lg p-6 mb-6" style="border: 1px solid var(--button-border-color);">
+      <div class="rounded-2xl p-6 mb-8" style="border: 1px solid var(--button-border-color);">
         <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between mb-4">
           <div>
             <h1 class="text-2xl font-bold" :class="{
@@ -118,18 +118,19 @@ onMounted(async () => {
           </div>
           <div>
             <div class="mb-1" style="color: var(--text-color); opacity: 0.4;">{{ t('home.createdAt') }}</div>
-            <div class="font-medium" style="color: var(--text-color);">{{ formatDateTime(incident.createdAt) }}</div>
+            <div class="font-medium" style="color: var(--text-color);">{{ formatFullDateTime(incident.createdAt) }}</div>
           </div>
           <div>
             <div class="mb-1" style="color: var(--text-color); opacity: 0.4;">{{ t('home.updatedAt') }}</div>
-            <div class="font-medium" style="color: var(--text-color);">{{ formatDateTime(incident.updatedAt) }}</div>
+            <div class="font-medium" style="color: var(--text-color);">{{ formatFullDateTime(incident.updatedAt) }}</div>
           </div>
         </div>
       </div>
 
-      <!-- Timeline -->
-      <div class="rounded-lg p-6" style="border: 1px solid var(--button-border-color);">
-        <h2 class="text-lg font-bold mb-6" style="color: var(--text-color);">{{ t('home.incidentTimeline') }}</h2>
+      <!-- Timeline：标题移到卡片外，与首页区块保持一致 -->
+      <section class="mb-8">
+        <h2 class="text-lg font-bold mb-4" style="color: var(--text-color);">{{ t('home.incidentTimeline') }}</h2>
+        <div class="rounded-2xl p-6" style="border: 1px solid var(--button-border-color);">
         <div v-if="incident.updates && incident.updates.length > 0" class="relative">
           <ul class="space-y-4 relative z-10">
             <li v-for="upd in [...incident.updates].reverse()" :key="upd.id" class="relative pl-4">
@@ -139,16 +140,18 @@ onMounted(async () => {
                   <span class="font-bold" style="color: var(--text-color);">{{ incidentStatusLabel(upd.status) }}</span>
                   <span class="ml-2" style="color: var(--text-color); opacity: 0.5;">{{ upd.content }}</span>
                 </div>
-                <div class="text-sm mt-0.5 sm:mt-0 sm:ml-4 sm:flex-shrink-0" style="color: var(--text-color); opacity: 0.4;">{{ formatTime(upd.createdAt) }} {{ t('common.cst') }}</div>
+                <div class="text-sm mt-0.5 sm:mt-0 sm:ml-4 sm:flex-shrink-0" style="color: var(--text-color); opacity: 0.4;">{{ formatTimeWithZone(upd.createdAt) }}</div>
               </div>
             </li>
           </ul>
         </div>
         <p v-else class="text-sm" style="color: var(--text-color); opacity: 0.4;">{{ t('home.noUpdates') }}</p>
-      </div>
+        </div>
+      </section>
       <!-- Postmortem（仅当后端返回了公开的复盘内容时展示） -->
-      <div v-if="hasPostmortem" class="rounded-lg p-6 mt-6" style="border: 1px solid var(--button-border-color);">
+      <section v-if="hasPostmortem" class="mb-2">
         <h2 class="text-lg font-bold mb-4" style="color: var(--text-color);">{{ t('incident.postmortem') }}</h2>
+        <div class="rounded-2xl p-6" style="border: 1px solid var(--button-border-color);">
         <div class="space-y-4 text-sm">
           <div v-if="incident.rootCause">
             <div class="mb-1" style="color: var(--text-color); opacity: 0.4;">{{ t('incident.rootCause') }}</div>
@@ -172,7 +175,8 @@ onMounted(async () => {
             </a>
           </div>
         </div>
-      </div>
+        </div>
+      </section>
     </template>
   </main>
 
