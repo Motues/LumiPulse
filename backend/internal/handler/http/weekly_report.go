@@ -162,7 +162,7 @@ func (h *Handler) SendWeeklyReportIfDue(ctx context.Context, now time.Time) {
 		if to == "" {
 			continue
 		}
-		if err := utils.SendHTMLMail(to, subject, body); err != nil {
+		if err := utils.SendHTMLMailWithMeta(utils.MailMeta{Category: model.EmailCategoryWeeklyReport}, to, subject, body); err != nil {
 			errs = append(errs, fmt.Sprintf("%s: %v", to, err))
 		}
 	}

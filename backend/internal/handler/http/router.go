@@ -77,6 +77,10 @@ func RegisterRoutes(r *gin.Engine, h *Handler) {
 			auth.POST("/test-email", h.TestEmail)
 			auth.POST("/test-webhook", h.TestWebhook)
 
+			// Email logs（邮件管理：历史投递记录，按业务分类筛选）
+			auth.GET("/email-logs", h.AdminListEmailLogs)
+			auth.GET("/email-logs/:id", h.AdminGetEmailLog)
+
 			// Services
 			auth.GET("/services", h.AdminListServices)
 			auth.POST("/services", h.CreateService)

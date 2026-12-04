@@ -347,6 +347,43 @@ export interface Subscriber {
   updatedAt: string
 }
 
+/** 邮件业务分类：与后端 model.EmailCategory* 一一对应 */
+export type EmailCategory =
+  | 'alert'
+  | 'resolved'
+  | 'escalation'
+  | 'maintenance'
+  | 'cert'
+  | 'subscriber'
+  | 'weekly_report'
+  | 'monthly_report'
+  | 'test'
+  | 'other'
+
+/** 邮件发送记录。列表接口不返回 body，详情接口才带正文。 */
+export interface EmailLog {
+  id: number
+  category: EmailCategory
+  recipient: string
+  subject: string
+  status: 'sent' | 'failed'
+  /** 发送失败时的 SMTP 原因（成功时为空） */
+  error?: string
+  /** 纯文本正文（仅详情接口返回） */
+  body?: string
+  serviceId: number
+  serviceName?: string
+  incidentId: number
+  createdAt: string
+}
+
+export interface EmailLogListResponse {
+  logs: EmailLog[]
+  /** 当前筛选条件下的记录总数（不只是当前页） */
+  total: number
+  pagination: Pagination
+}
+
 /** 退订页读取到的订阅信息（services 为空 = 订阅全部服务） */
 export interface SubscriptionView {
   email: string

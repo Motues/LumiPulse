@@ -12,6 +12,7 @@ import SettingsPanel from '../components/dashboard/SettingsPanel.vue'
 import LogViewer from '../components/dashboard/LogViewer.vue'
 import UserManager from '../components/dashboard/UserManager.vue'
 import NotificationManager from '../components/dashboard/NotificationManager.vue'
+import EmailManager from '../components/dashboard/EmailManager.vue'
 import ApiKeyManager from '../components/dashboard/ApiKeyManager.vue'
 import SubscriberManager from '../components/dashboard/SubscriberManager.vue'
 import ProbeManager from '../components/dashboard/ProbeManager.vue'
@@ -20,7 +21,7 @@ import { useI18n } from '../composables/useI18n'
 
 const { t } = useI18n()
 
-type Section = 'dashboard' | 'services' | 'service-folders' | 'probes' | 'logs' | 'incidents' | 'maintenances' | 'sla' | 'users' | 'subscribers' | 'notifications' | 'settings' | 'api-keys'
+type Section = 'dashboard' | 'services' | 'service-folders' | 'probes' | 'logs' | 'incidents' | 'maintenances' | 'sla' | 'users' | 'subscribers' | 'notifications' | 'email-logs' | 'settings' | 'api-keys'
 const activeSection = ref<Section>('dashboard')
 const pendingServiceId = ref<number | undefined>()
 const sidebarCollapsed = ref(false)
@@ -73,6 +74,7 @@ const navGroups = computed(() => [
     items: [
       { id: 'users' as Section, label: t('admin.nav.users'), icon: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z' },
       { id: 'notifications' as Section, label: t('admin.nav.notifications'), icon: 'M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9 M13.73 21a2 2 0 01-3.46 0' },
+      { id: 'email-logs' as Section, label: t('admin.nav.emailLogs'), icon: 'M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z M22 6l-10 7L2 6' },
       { id: 'settings' as Section, label: t('admin.nav.settings'), icon: 'M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z' },
       { id: 'api-keys' as Section, label: t('admin.nav.apiKeys'), icon: 'M21 2l-2 2m-7.61 7.61a5.5 5.5 0 11-7.778 7.778 5.5 5.5 0 017.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4' },
       { id: 'subscribers' as Section, label: t('admin.nav.subscribers'), icon: 'M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z' },
@@ -142,6 +144,8 @@ function switchSection(s: string, serviceId?: number) {
         <UserManager v-else-if="activeSection === 'users'" />
 
         <NotificationManager v-else-if="activeSection === 'notifications'" />
+
+        <EmailManager v-else-if="activeSection === 'email-logs'" />
 
         <ApiKeyManager v-else-if="activeSection === 'api-keys'" />
         <SubscriberManager v-else-if="activeSection === 'subscribers'" />

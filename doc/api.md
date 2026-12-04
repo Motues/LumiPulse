@@ -2549,3 +2549,98 @@ DELETE /api/v1/admin/subscribers/:id
   "message": "删除成功"
 }
 ```
+
+---
+
+### 邮件管理（历史投递记录）
+
+后台「邮件管理」页展示系统已经发出的邮件与投递状态。每次实际投递生成一条记录
+（一封邮件发给多个收件人时按收件人各一条），记录只保留最近
+`EMAIL_LOG_RETENTION_DAYS` 天（默认 90 天），由检查器每日清理。
+
+业务分类 `category` 取值：
+
+| 取值 | 说明 |
+| --- | --- |
+| `alert` | 服务故障告警（发给管理员） |
+| `resolved` | 服务恢复通知 |
+| `escalation` | 未确认事件的告警升级 |
+| `maintenance` | 维护计划即将开始提醒 |
+| `cert` | HTTPS 证书即将到期 |
+| `subscriber` | 公开订阅者通知（同一事件的订阅者版本） |
+| `weekly_report` | 周报摘要 |
+| `monthly_report` | 月度 SLA 报告 |
+| `test` | 后台「测试邮件」 |
+| `other` | 未标记分类的兜底值 |
+
+#### 获取邮件记录
+
+```
+GET /api/v1/admin/email-logs?page=1&limit=20&category=alert
+```
+
+| 参数 | 默认值 | 说明 |
+| --- | --- | --- |
+| `page` | `1` | 页码 |
+| `limit` | `20` | 每页条数，最大 100 |
+| `category` | `all` | 业务分类筛选；`all` 或省略表示全部，未知取值按全部处理 |
+
+**响应**
+
+```json
+{
+  "code": 200,
+  "message": "ok",
+  "data": {
+    "logs": [
+      {
+        "id": 42,
+        "category": "alert",
+        "recipient": "admin@example.com",
+        "subject": "[LumiPulse] 服务异常: API Gateway",
+        "status": "failed",
+        "error": "SMTP 配置不完整",
+        "serviceId": 1,
+        "serviceName": "API Gateway",
+        "incidentId": 7,
+        "createdAt": "2026-12-04T15:20:00Z"
+      }
+    ],
+    "total": 1,
+    "pagination": { "page": 1, "limit": 20, "totalPage": 1 }
+  }
+}
+```
+
+列表**不返回正文**（`body` 省略），避免一页下发大量正文；查看正文请调用详情接口。
+
+#### 获取邮件详情
+
+```
+GET /api/v1/admin/email-logs/:id
+```
+
+**响应**
+
+```json
+{
+  "code": 200,
+  "message": "ok",
+  "data": {
+    "id": 42,
+    "category": "alert",
+    "recipient": "admin@example.com",
+    "subject": "[LumiPulse] 服务异常: API Gateway",
+    "status": "sent",
+    "serviceId": 1,
+    "serviceName": "API Gateway",
+    "incidentId": 7,
+    "body": "服务 API Gateway 出现异常……（纯文本，最多 4000 字符）",
+    "createdAt": "2026-12-04T15:20:00Z"
+  }
+}
+```
+
+记录不存在返回 `404`。
+
+> 邮件记录属于投递留痕，不提供重发、删除或导出接口；过期记录由检查器自动清理。

@@ -730,7 +730,7 @@ func (hc *HealthChecker) resolveIncident(ctx context.Context, svc *model.Service
 	}
 	// 通知范围用「事件覆盖的全部服务」而不是触发解决的那一个：
 	// 合并事件的邮件与订阅者都不应该只绑在最后恢复的那个服务上。
-	hc.notifyResolved(ctx, svc, downtimeSeconds, restoreIDs)
+	hc.notifyResolved(ctx, svc, downtimeSeconds, restoreIDs, fresh.ID)
 }
 
 func (hc *HealthChecker) createIncident(ctx context.Context, svc *model.Service, task *model.ProbeTask, st *probeTaskState) {
@@ -783,7 +783,7 @@ func (hc *HealthChecker) createIncident(ctx context.Context, svc *model.Service,
 
 	// 冷却窗口内只通知一次：事件照常创建，仅抑制重复通知
 	if hc.allowAlert(svc.ID) {
-		hc.notifyAlert(ctx, svc, now, inc.Impact)
+		hc.notifyAlert(ctx, svc, now, inc.Impact, inc.ID)
 	} else {
 		utils.Info("checker suppressed alert for service %s (within cooldown)", svc.Name)
 	}
@@ -1055,10 +1055,11 @@ const (
 // pendingCertAlert 已渲染、等待聚合投递的一条证书到期提醒。
 // subject / body 在入队时按当时的模板与语言渲染好，投递时不再重新渲染。
 type pendingCertAlert struct {
-	serviceID int64
-	subject   string
-	body      string
-	queuedAt  time.Time
+	serviceID   int64
+	serviceName string
+	subject     string
+	body        string
+	queuedAt    time.Time
 }
 
 // certAlertLevel 根据剩余天数给出应处的告警等级（0 / 30 / 7）。
@@ -1142,18 +1143,19 @@ func (hc *HealthChecker) notifyCertExpiring(serviceID int64, name string, expire
 		Message: body,
 	})
 
-	hc.queueCertAlert(serviceID, subject, body)
+	hc.queueCertAlert(serviceID, name, subject, body)
 }
 
 // queueCertAlert 把一条证书提醒放入聚合缓冲。
 // 同一服务在窗口内只保留最新一条（例如窗口内先续期、随后又被判定为即将到期），
 // 并保留最早的入队时间，保证窗口一定会到期而不是被反复刷新。
-func (hc *HealthChecker) queueCertAlert(serviceID int64, subject, body string) {
+func (hc *HealthChecker) queueCertAlert(serviceID int64, serviceName, subject, body string) {
 	hc.mu.Lock()
 	defer hc.mu.Unlock()
 
 	for i := range hc.certAlerts {
 		if hc.certAlerts[i].serviceID == serviceID {
+			hc.certAlerts[i].serviceName = serviceName
 			hc.certAlerts[i].subject = subject
 			hc.certAlerts[i].body = body
 			return
@@ -1161,10 +1163,11 @@ func (hc *HealthChecker) queueCertAlert(serviceID int64, subject, body string) {
 	}
 
 	hc.certAlerts = append(hc.certAlerts, pendingCertAlert{
-		serviceID: serviceID,
-		subject:   subject,
-		body:      body,
-		queuedAt:  time.Now(),
+		serviceID:   serviceID,
+		serviceName: serviceName,
+		subject:     subject,
+		body:        body,
+		queuedAt:    time.Now(),
 	})
 	utils.Info("checker queued cert alert for %s (pending: %d)", subject, len(hc.certAlerts))
 }
@@ -1192,7 +1195,13 @@ func (hc *HealthChecker) flushCertAlerts(force bool) {
 		utils.Info("checker sending combined cert alert for %d services", len(pending))
 	}
 	subject, body := certDigestMessage(pending)
-	sendAlertMail(subject, body)
+	meta := utils.MailMeta{Category: model.EmailCategoryCert}
+	// 单条提醒记录具体服务；合并邮件涉及多个服务，留空避免误导
+	if len(pending) == 1 {
+		meta.ServiceID = pending[0].serviceID
+		meta.ServiceName = pending[0].serviceName
+	}
+	sendAlertMail(meta, subject, body)
 }
 
 // certDigestMessage 把一次投递里的证书提醒合成邮件主题与正文。
@@ -1211,14 +1220,15 @@ func certDigestMessage(pending []pendingCertAlert) (subject, body string) {
 
 // sendAlertMail 发送告警邮件（维护提醒 / 证书到期等没有单一服务上下文的通知）。
 // 未启用邮件或未配置监控服务时静默跳过，因此调用方只需处理真正的发送失败。
-func sendAlertMail(subject, body string) {
+// meta 决定邮件记录里的业务分类与关联信息。
+func sendAlertMail(meta utils.MailMeta, subject, body string) {
 	if !utils.IsEmailEnabled() {
 		return
 	}
 	if utils.GetSetting("notify_services") == "" {
 		return
 	}
-	if err := utils.SendAlert(subject, body); err != nil {
+	if err := utils.SendAlertWithMeta(meta, subject, body); err != nil {
 		utils.Info("checker send alert failed: %v", err)
 	}
 }
@@ -1251,12 +1261,12 @@ func serviceEmailAllowed(serviceID int64, emailEnabled bool, notifyServices stri
 
 // sendServiceAlertMail 发送与服务相关的告警邮件（故障 / 恢复 / 升级）。
 // 不在「监控服务」白名单里的服务只发 webhook，不发邮件。
-func sendServiceAlertMail(serviceID int64, subject, body string) {
-	if !allowServiceEmail(serviceID) {
+func sendServiceAlertMail(meta utils.MailMeta, subject, body string) {
+	if !allowServiceEmail(meta.ServiceID) {
 		return
 	}
-	if err := utils.SendAlert(subject, body); err != nil {
-		utils.Info("checker send alert failed for service %d: %v", serviceID, err)
+	if err := utils.SendAlertWithMeta(meta, subject, body); err != nil {
+		utils.Info("checker send alert failed for service %d: %v", meta.ServiceID, err)
 	}
 }
 
@@ -1266,10 +1276,11 @@ func sendServiceAlertMail(serviceID int64, subject, body string) {
 // 合并事件不能只用 inc.ServiceID 判断：主服务没勾选、但同一次故障里的另一个
 // 服务勾选了时，整封恢复/升级邮件会被静默丢弃，运维只能看到故障通知却收不到恢复。
 // 返回是否真的发出了邮件（未启用 / 全都没命中白名单时返回 false）。
-func sendIncidentAlertMail(serviceIDs []int64, subject, body string) bool {
+// meta 只用于记录（服务 ID / 事件 ID / 分类），白名单判断仍按 serviceIDs 逐个检查。
+func sendIncidentAlertMail(serviceIDs []int64, meta utils.MailMeta, subject, body string) bool {
 	for _, id := range serviceIDs {
 		if allowServiceEmail(id) {
-			if err := utils.SendAlert(subject, body); err != nil {
+			if err := utils.SendAlertWithMeta(meta, subject, body); err != nil {
 				utils.Info("checker send alert failed for incident services %v: %v", serviceIDs, err)
 			}
 			return true
@@ -1279,7 +1290,8 @@ func sendIncidentAlertMail(serviceIDs []int64, subject, body string) bool {
 }
 
 // notifyAlert 发送服务异常通知。impact 用于判断是否穿透免打扰时段。
-func (hc *HealthChecker) notifyAlert(ctx context.Context, svc *model.Service, ts, impact string) {
+// incidentID 只用于邮件记录，便于从邮件管理页追溯到具体事件。
+func (hc *HealthChecker) notifyAlert(ctx context.Context, svc *model.Service, ts, impact string, incidentID int64) {
 	subject, body := alertMessage(svc, ts)
 
 	// 邮件与 webhook 渠道相互独立，各自按自己的开关与订阅范围投递。
@@ -1296,8 +1308,13 @@ func (hc *HealthChecker) notifyAlert(ctx context.Context, svc *model.Service, ts
 		utils.Info("checker suppressed alert email for %s (quiet hours)", svc.Name)
 		return
 	}
-	sendServiceAlertMail(svc.ID, subject, body)
-	hc.notifySubscribersFor(ctx, []int64{svc.ID}, subject, body)
+	sendServiceAlertMail(utils.MailMeta{
+		Category:    model.EmailCategoryAlert,
+		ServiceID:   svc.ID,
+		ServiceName: svc.Name,
+		IncidentID:  incidentID,
+	}, subject, body)
+	hc.notifySubscribersFor(ctx, []int64{svc.ID}, subscriptionMeta(svc, incidentID), subject, body)
 }
 
 // mutedByQuietHours 免打扰时段是否应该拦下这封告警邮件。
@@ -1314,7 +1331,7 @@ func mutedByQuietHours(impact string) bool {
 //
 // affectedIDs 是事件覆盖的全部服务：合并事件只发一封邮件，但只要其中任意一个
 // 服务在「监控服务」白名单内就应该发出，并且要通知这些服务的全部订阅者。
-func (hc *HealthChecker) notifyResolved(ctx context.Context, svc *model.Service, downtimeSeconds int, affectedIDs []int64) {
+func (hc *HealthChecker) notifyResolved(ctx context.Context, svc *model.Service, downtimeSeconds int, affectedIDs []int64, incidentID int64) {
 	subject, body := resolvedMessage(svc, downtimeSeconds)
 
 	notifyWebhook(utils.WebhookEvent{
@@ -1328,17 +1345,37 @@ func (hc *HealthChecker) notifyResolved(ctx context.Context, svc *model.Service,
 		utils.Info("checker suppressed recovery email for %s (quiet hours)", svc.Name)
 		return
 	}
-	if !sendIncidentAlertMail(affectedIDs, subject, body) {
+	meta := utils.MailMeta{
+		Category:    model.EmailCategoryResolved,
+		ServiceID:   svc.ID,
+		ServiceName: svc.Name,
+		IncidentID:  incidentID,
+	}
+	if !sendIncidentAlertMail(affectedIDs, meta, subject, body) {
 		utils.Info("checker suppressed recovery email for %s (no monitored service matched)", svc.Name)
 	}
-	hc.notifySubscribersFor(ctx, affectedIDs, subject, body)
+	hc.notifySubscribersFor(ctx, affectedIDs, subscriptionMeta(svc, incidentID), subject, body)
+}
+
+// subscriptionMeta 订阅者通知的邮件记录元信息：
+// 分类固定为 subscriber（与管理员告警区分），服务与事件信息沿用同一次通知。
+func subscriptionMeta(svc *model.Service, incidentID int64) utils.MailMeta {
+	meta := utils.MailMeta{
+		Category:   model.EmailCategorySubscriber,
+		IncidentID: incidentID,
+	}
+	if svc != nil {
+		meta.ServiceID = svc.ID
+		meta.ServiceName = svc.Name
+	}
+	return meta
 }
 
 // notifySubscribersFor 按订阅偏好把通知投递给公开订阅者。
 // serviceIDs 是本次事件覆盖的服务：订阅了其中任意一个就会收到（每个订阅者只发一封）。
 // 订阅者的 subscribed_services 为空表示订阅全部服务；每封邮件都带退订链接。
 // 投递失败只记录日志，绝不影响探测主流程。
-func (hc *HealthChecker) notifySubscribersFor(ctx context.Context, serviceIDs []int64, subject, body string) {
+func (hc *HealthChecker) notifySubscribersFor(ctx context.Context, serviceIDs []int64, meta utils.MailMeta, subject, body string) {
 	if len(serviceIDs) == 0 {
 		return
 	}
@@ -1351,7 +1388,7 @@ func (hc *HealthChecker) notifySubscribersFor(ctx context.Context, serviceIDs []
 		if !subscriberWantsAny(sub, serviceIDs) {
 			continue
 		}
-		if err := utils.SendSubscriberMail(sub.Email, subject, body); err != nil {
+		if err := utils.SendSubscriberMailWithMeta(meta, sub.Email, subject, body); err != nil {
 			utils.Info("checker send subscriber mail failed for %s: %v", sub.Email, err)
 		}
 	}
@@ -1394,7 +1431,7 @@ func notifyMaintenanceUpcoming(m *model.Maintenance, start time.Time) {
 	subject, body := maintenanceMessage(m, start)
 	startText := cstTime(start)
 
-	sendAlertMail(subject, body)
+	sendAlertMail(utils.MailMeta{Category: model.EmailCategoryMaintenance}, subject, body)
 	notifyWebhook(utils.WebhookEvent{
 		Event:   utils.WebhookEventMaintenance,
 		Service: m.Title,
@@ -1587,6 +1624,16 @@ func (hc *HealthChecker) cleanup(ctx context.Context) {
 		utils.Info("checker cleanup heartbeats failed: %v", err)
 	} else {
 		utils.Info("checker cleaned up heartbeats older than 7 days")
+	}
+
+	// 邮件发送记录只用于近期排查，按 EMAIL_LOG_RETENTION_DAYS 清理。
+	// created_at 与这里的时间串都是 UTC RFC3339，可以直接比较。
+	emailDays := config.GlobalConfig.EmailLogRetention()
+	beforeEmail := time.Now().AddDate(0, 0, -emailDays).UTC().Format("2006-01-02T15:04:05Z")
+	if err := hc.repo.DeleteOldEmailLogs(ctx, beforeEmail); err != nil {
+		utils.Info("checker cleanup email logs failed: %v", err)
+	} else {
+		utils.Info("checker cleaned up email logs older than %d days", emailDays)
 	}
 
 	// 每日收尾任务（月报邮件等）。回调内部自行判断是否需要真的发送。

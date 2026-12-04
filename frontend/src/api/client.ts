@@ -132,6 +132,14 @@ export const api = {
   testWebhook: () =>
     request<ApiResponse<void>>('POST', '/admin/test-webhook', undefined, true),
 
+  // Admin - 邮件管理（历史投递记录）
+  /** category 传 'all' 表示不过滤；列表不含正文 */
+  getEmailLogs: (page = 1, limit = 20, category = 'all') =>
+    request<ApiResponse<import('./types').EmailLogListResponse>>('GET', `/admin/email-logs?page=${page}&limit=${limit}&category=${encodeURIComponent(category)}`, undefined, true),
+  /** 详情：返回纯文本正文与失败原因 */
+  getEmailLog: (id: number) =>
+    request<ApiResponse<import('./types').EmailLog>>('GET', `/admin/email-logs/${id}`, undefined, true),
+
   // Admin - Logs
   getLogs: (page = 1, limit = 50, serviceId = 0, status = 'all') =>
     request<ApiResponse<{ logs: import('./types').LogEntry[]; pagination: import('./types').Pagination }>>('GET', `/admin/logs?page=${page}&limit=${limit}&serviceId=${serviceId}&status=${status}`, undefined, true),

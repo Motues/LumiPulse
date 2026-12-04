@@ -803,6 +803,61 @@ type SubscribeRequest struct {
 	Services []int64 `json:"services,omitempty"` // 要订阅的服务 ID 列表，空=全部
 }
 
+// 邮件发送记录的业务分类。投递点通过 utils.MailMeta 标记，管理端按此筛选。
+// 这些值会直接落库，改名时必须同时迁移 EmailLog 里的历史数据。
+const (
+	EmailCategoryAlert         = "alert"          // 服务故障告警
+	EmailCategoryResolved      = "resolved"       // 服务恢复通知
+	EmailCategoryEscalation    = "escalation"     // 未确认事件的告警升级
+	EmailCategoryMaintenance   = "maintenance"    // 维护计划即将开始
+	EmailCategoryCert          = "cert"           // HTTPS 证书即将到期
+	EmailCategorySubscriber    = "subscriber"     // 公开订阅者通知
+	EmailCategoryWeeklyReport  = "weekly_report"  // 周报
+	EmailCategoryMonthlyReport = "monthly_report" // 月度 SLA 报告
+	EmailCategoryTest          = "test"           // 后台测试邮件
+	EmailCategoryOther         = "other"          // 未标记分类（兜底）
+)
+
+// 邮件投递状态。SMTP 是同步发送，调用返回后即可确定结果。
+const (
+	EmailStatusSent   = "sent"
+	EmailStatusFailed = "failed"
+)
+
+// IsEmailCategory 判断是否为已知的邮件分类（空串按「全部」处理，不算分类）。
+func IsEmailCategory(category string) bool {
+	switch category {
+	case EmailCategoryAlert, EmailCategoryResolved, EmailCategoryEscalation,
+		EmailCategoryMaintenance, EmailCategoryCert, EmailCategorySubscriber,
+		EmailCategoryWeeklyReport, EmailCategoryMonthlyReport,
+		EmailCategoryTest, EmailCategoryOther:
+		return true
+	}
+	return false
+}
+
+// EmailLog 邮件发送记录：每封实际投递的邮件一条（批量发送按收件人各一条）。
+//
+// Body 只保存纯文本正文（最多 4000 字符），用于后台查看邮件内容；
+// 记录本身只保留 EMAIL_LOG_RETENTION_DAYS 天（默认 90 天），由检查器定期清理。
+type EmailLog struct {
+	ID       int64  `db:"id" json:"id"`
+	Category string `db:"category" json:"category"`
+	// Recipient 单个收件人地址；同一封邮件发给多人时每人一条记录
+	Recipient string `db:"recipient" json:"recipient"`
+	Subject   string `db:"subject" json:"subject"`
+	Status    string `db:"status" json:"status"`
+	// ErrorMessage 发送失败时的 SMTP 返回原因（成功时为空）
+	ErrorMessage string `db:"error_message" json:"error,omitempty"`
+	Body         string `db:"body" json:"body,omitempty"`
+	// ServiceID / ServiceName 关联服务（维护提醒、报告等没有单一服务上下文时为空）
+	ServiceID   int64  `db:"service_id" json:"serviceId"`
+	ServiceName string `db:"service_name" json:"serviceName,omitempty"`
+	// IncidentID 关联事件（非事件类通知为 0）
+	IncidentID int64  `db:"incident_id" json:"incidentId"`
+	CreatedAt  string `db:"created_at" json:"createdAt"`
+}
+
 // Server DTOs
 type CreateServerRequest struct {
 	Name               string `json:"name" binding:"required"`

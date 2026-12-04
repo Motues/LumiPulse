@@ -159,10 +159,16 @@ func (hc *HealthChecker) sendEscalation(ctx context.Context, inc *model.Incident
 	// 合并事件按「受影响服务集合」判断白名单：只用 inc.ServiceID 会让
 	// 主服务没勾选、其它服务勾选了的升级通知被静默丢弃。
 	serviceIDs := appendIfMissing(incidentServiceIDs(inc), inc.ServiceID)
-	if !sendIncidentAlertMail(serviceIDs, subject, body) {
+	meta := utils.MailMeta{
+		Category:    model.EmailCategoryEscalation,
+		ServiceID:   inc.ServiceID,
+		ServiceName: svc.Name,
+		IncidentID:  inc.ID,
+	}
+	if !sendIncidentAlertMail(serviceIDs, meta, subject, body) {
 		utils.Info("checker suppressed escalation email for incident #%d (no monitored service matched)", inc.ID)
 	}
-	hc.notifySubscribersFor(ctx, serviceIDs, subject, body)
+	hc.notifySubscribersFor(ctx, serviceIDs, subscriptionMeta(svc, inc.ID), subject, body)
 }
 
 // loadService 取事件关联的服务。服务可能已被删除，此时返回占位对象，

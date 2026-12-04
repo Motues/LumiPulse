@@ -31,6 +31,8 @@ INSECURE_SKIP_VERIFY: false
 HEARTBEAT_RETENTION_DAYS: 30
 # 每日汇总数据保留天数，同时是每日统计接口 days 参数的上限（默认 90）
 DAILY_RETENTION_DAYS: 90
+# 邮件发送记录（后台「邮件管理」）保留天数（默认 90），过期记录由检查器每日清理
+EMAIL_LOG_RETENTION_DAYS: 90
 # 服务端生成内容（RSS / Atom 订阅源、告警邮件、月度 SLA 报告邮件、检查器
 # 自动创建的事件与进展文案）的语言：zh-CN（默认）或 en-US。
 # 前端界面语言由浏览器决定，不受该项影响。
@@ -67,6 +69,17 @@ MAINTENANCE_REMIND_MINUTES: 30
 
 两者都由检查器的每日任务驱动（`handler.SendScheduledReportsIfDue`），各自记录去重标记，
 同一天内重启不会重复发送；报告语言由 `sla_report_language` 控制，留空跟随 `LANG`。
+
+## 邮件发送记录
+
+所有邮件（告警 / 恢复 / 升级 / 维护提醒 / 证书到期 / 订阅者通知 / 周报 / 月报 / 测试邮件）
+在投递后都会写一条记录到 `EmailLog` 表，后台「邮件管理」页可按业务分类筛选，查看状态、
+收件人、主题、纯文本正文与失败原因。分类与关联信息通过 `utils.MailMeta` 传入
+（见 `pkg/utils/email_log.go`），落库入口由 `main.go` 注入，`utils` 不直接依赖仓储层。
+
+- 正文只保留纯文本版本，最多 4000 字符（HTML 邮件入库前会转成纯文本）；
+- 记录保留天数由 `EMAIL_LOG_RETENTION_DAYS` 控制（默认 90），检查器每日清理过期记录；
+- 邮件记录写入失败只记日志，不影响发信本身。
 
 ## 告警静默与免打扰
 

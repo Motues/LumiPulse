@@ -18,6 +18,9 @@ type Config struct {
 	HeartbeatRetentionDays int `yaml:"HEARTBEAT_RETENTION_DAYS"`
 	// DailyRetentionDays 每日汇总数据保留天数（默认 90，与每日统计接口的最大查询窗口一致）
 	DailyRetentionDays int `yaml:"DAILY_RETENTION_DAYS"`
+	// EmailLogRetentionDays 邮件发送记录保留天数（默认 90）。
+	// 记录用于后台「邮件管理」页排查历史投递，过期后由检查器每日清理。
+	EmailLogRetentionDays int `yaml:"EMAIL_LOG_RETENTION_DAYS"`
 	// Lang 服务端生成内容（RSS / Atom 订阅源、告警邮件、月报邮件）的语言。
 	// 支持 zh-CN / en-US，默认 zh-CN（与历史文案保持一致）。
 	Lang string `yaml:"LANG"`
@@ -43,6 +46,7 @@ func DefaultConfig() *Config {
 		Port:                     3000,
 		HeartbeatRetentionDays:   30,
 		DailyRetentionDays:       90,
+		EmailLogRetentionDays:    90,
 		Lang:                     "zh-CN",
 		MaxProbeConcurrency:      8,
 		MaintenanceRemindMinutes: 30,
@@ -87,6 +91,14 @@ func (c *Config) DailyRetention() int {
 		return 90
 	}
 	return c.DailyRetentionDays
+}
+
+// EmailLogRetention 返回生效的邮件记录保留天数（含兜底）
+func (c *Config) EmailLogRetention() int {
+	if c == nil || c.EmailLogRetentionDays <= 0 {
+		return 90
+	}
+	return c.EmailLogRetentionDays
 }
 
 // ContentLang 返回生效的对外内容语言（无法识别时退回 zh-CN）。

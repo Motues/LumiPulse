@@ -105,6 +105,15 @@ type Repository interface {
 	UpdateApiKey(ctx context.Context, id int64, name, scope string, rateLimitPerMinute int) error
 	DeleteApiKey(ctx context.Context, id int64) error
 
+	// EmailLog 邮件发送记录（管理端「邮件管理」页）
+	CreateEmailLog(ctx context.Context, e *model.EmailLog) error
+	// ListEmailLogs 按业务分类分页查询；category 为空或 "all" 表示不过滤。
+	// 列表不返回正文（Body 留空），详情用 GetEmailLog。
+	ListEmailLogs(ctx context.Context, category string, page, limit int) ([]*model.EmailLog, int64, error)
+	GetEmailLog(ctx context.Context, id int64) (*model.EmailLog, error)
+	// DeleteOldEmailLogs 删除 created_at 早于 before 的记录（保留窗口见 EMAIL_LOG_RETENTION_DAYS）
+	DeleteOldEmailLogs(ctx context.Context, before string) error
+
 	// Subscriber
 	CreateSubscriber(ctx context.Context, email string, services string) (*model.Subscriber, error)
 	ListSubscribers(ctx context.Context) ([]*model.Subscriber, error)

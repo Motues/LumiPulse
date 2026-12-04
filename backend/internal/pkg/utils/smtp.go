@@ -7,18 +7,38 @@ import (
 	"net/smtp"
 	"strings"
 
+	"lumipluse-backend/internal/model"
 	"lumipluse-backend/internal/pkg/i18n"
 )
 
 func SendMail(to, subject, body string) error {
-	return sendMail(to, subject, body, false)
+	return sendMail(to, subject, body, false, MailMeta{})
+}
+
+// SendMailWithMeta 发送纯文本邮件，并按 meta 记录投递结果（见 email_log.go）。
+func SendMailWithMeta(meta MailMeta, to, subject, body string) error {
+	return sendMail(to, subject, body, false, meta)
 }
 
 func SendHTMLMail(to, subject, htmlBody string) error {
-	return sendMail(to, subject, htmlBody, true)
+	return sendMail(to, subject, htmlBody, true, MailMeta{})
 }
 
-func sendMail(to, subject, body string, isHTML bool) error {
+// SendHTMLMailWithMeta 发送 HTML 邮件，并按 meta 记录投递结果。
+func SendHTMLMailWithMeta(meta MailMeta, to, subject, htmlBody string) error {
+	return sendMail(to, subject, htmlBody, true, meta)
+}
+
+// sendMail 投递并记录结果。记录放在投递之后执行：
+// 配置不完整等「没发出去」的情况也要留一条失败记录，方便后台排查。
+func sendMail(to, subject, body string, isHTML bool, meta MailMeta) error {
+	err := deliverMail(to, subject, body, isHTML)
+	recordEmail(meta, to, subject, body, isHTML, err)
+	return err
+}
+
+// deliverMail 执行真正的 SMTP 投递。
+func deliverMail(to, subject, body string, isHTML bool) error {
 	host := GetSetting("smtp_host")
 	port := GetSetting("smtp_port")
 	user := GetSetting("smtp_user")
@@ -53,13 +73,21 @@ func sendMail(to, subject, body string, isHTML bool) error {
 	}
 }
 
-// SendAlert 发送告警邮件。subject/body 都是纯文本（可能来自自定义模板），
-// 写入 HTML 前统一做转义与换行处理。
+// SendAlert 发送告警邮件（默认按「服务故障告警」分类记录）。
 func SendAlert(subject, body string) error {
+	return SendAlertWithMeta(MailMeta{Category: model.EmailCategoryAlert}, subject, body)
+}
+
+// SendAlertWithMeta 发送告警邮件。subject/body 都是纯文本（可能来自自定义模板），
+// 写入 HTML 前统一做转义与换行处理；记录里保留调用方传入的纯文本正文。
+func SendAlertWithMeta(meta MailMeta, subject, body string) error {
 	raw := GetSetting("notify_emails")
 	if raw == "" {
 		return nil
 	}
+	// 入库用原始纯文本，而不是套上样式的 HTML
+	meta.PlainBody = body
+
 	emails := strings.Split(raw, ",")
 	var errs []string
 	for _, email := range emails {
@@ -68,7 +96,7 @@ func SendAlert(subject, body string) error {
 			continue
 		}
 		htmlBody := buildStyledEmail(subject, body, "")
-		if err := SendHTMLMail(email, subject, htmlBody); err != nil {
+		if err := SendHTMLMailWithMeta(meta, email, subject, htmlBody); err != nil {
 			errs = append(errs, fmt.Sprintf("%s: %v", email, err))
 		}
 	}
@@ -81,7 +109,13 @@ func SendAlert(subject, body string) error {
 // SendSubscriberMail 发送给公开订阅者的邮件：正文之外再附上退订/偏好管理链接。
 // 站点地址未配置时省略该区块（宁可不显示，也不要给出一个点不开的链接）。
 func SendSubscriberMail(to, subject, body string) error {
-	return SendHTMLMail(to, subject, buildStyledEmail(subject, body, unsubscribeFooterHTML(to)))
+	return SendSubscriberMailWithMeta(MailMeta{Category: model.EmailCategorySubscriber}, to, subject, body)
+}
+
+// SendSubscriberMailWithMeta 发送订阅者邮件，并按 meta 记录投递结果。
+func SendSubscriberMailWithMeta(meta MailMeta, to, subject, body string) error {
+	meta.PlainBody = body
+	return SendHTMLMailWithMeta(meta, to, subject, buildStyledEmail(subject, body, unsubscribeFooterHTML(to)))
 }
 
 // textToHTML 把模板/内置文案的纯文本转成安全的 HTML 片段：

@@ -367,7 +367,7 @@ func (h *Handler) TestEmail(c *gin.Context) {
 </body>
 </html>`
 
-	if err := utils.SendHTMLMail(req.To, subject, body); err != nil {
+	if err := utils.SendHTMLMailWithMeta(utils.MailMeta{Category: model.EmailCategoryTest}, req.To, subject, body); err != nil {
 		utils.Error("test email to %s failed: %v", req.To, err)
 		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": "发送失败: " + err.Error()})
 		return

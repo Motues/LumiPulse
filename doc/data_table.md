@@ -215,6 +215,28 @@
 
 ---
 
+## 表：`EmailLog`
+
+邮件发送记录。管理端「邮件管理」页按业务分类展示历史投递与状态；
+每次实际投递一条（一封邮件发给多个收件人时按收件人各一条），
+记录默认保留 90 天（见 `EMAIL_LOG_RETENTION_DAYS`），由检查器每日清理。
+
+| 字段 | 类型 | 约束 | 说明 |
+| --- | --- | --- | --- |
+| `id` | INTEGER | PRIMARY KEY AUTOINCREMENT | 自增 ID |
+| `category` | TEXT | NOT NULL DEFAULT '' | 业务分类：`alert` / `resolved` / `escalation` / `maintenance` / `cert` / `subscriber` / `weekly_report` / `monthly_report` / `test` / `other` |
+| `recipient` | TEXT | NOT NULL DEFAULT '' | 收件人邮箱地址（批量发送时每人一条） |
+| `subject` | TEXT | NOT NULL DEFAULT '' | 邮件主题 |
+| `status` | TEXT | NOT NULL DEFAULT 'sent' | 投递状态：`sent` 成功 / `failed` 失败 |
+| `error_message` | TEXT | DEFAULT '' | 发送失败时的 SMTP 返回原因；成功时为空 |
+| `body` | TEXT | DEFAULT '' | 纯文本正文，最多 4000 字符（超出截断并以 `…` 结尾）；HTML 邮件在入库前转成纯文本 |
+| `service_id` | INTEGER | DEFAULT 0 | 关联服务 ID；维护提醒、报告等没有单一服务上下文时为 0 |
+| `service_name` | TEXT | DEFAULT '' | 关联服务名称（冗余存储，服务删除后仍可读） |
+| `incident_id` | INTEGER | DEFAULT 0 | 关联事件 ID；非事件类通知为 0 |
+| `created_at` | DATETIME | DEFAULT (datetime('now')) | 发送时间（UTC，RFC3339） |
+
+---
+
 ## 表：`Settings`
 
 键值对存储的系统设置项。

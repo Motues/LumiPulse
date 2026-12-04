@@ -139,6 +139,25 @@ func InitSchema(db *sqlx.DB) error {
 		updated_at DATETIME DEFAULT (datetime('now'))
 	);
 
+	-- 邮件发送记录：管理端「邮件管理」页展示历史投递与状态。
+	-- 每次实际投递一条（批量发送按收件人各一条）；正文只存纯文本截断版本，
+	-- 记录按 EMAIL_LOG_RETENTION_DAYS（默认 90 天）由检查器定期清理。
+	CREATE TABLE IF NOT EXISTS EmailLog (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		category TEXT NOT NULL DEFAULT '',
+		recipient TEXT NOT NULL DEFAULT '',
+		subject TEXT NOT NULL DEFAULT '',
+		status TEXT NOT NULL DEFAULT 'sent',
+		error_message TEXT DEFAULT '',
+		body TEXT DEFAULT '',
+		service_id INTEGER DEFAULT 0,
+		service_name TEXT DEFAULT '',
+		incident_id INTEGER DEFAULT 0,
+		created_at DATETIME DEFAULT (datetime('now'))
+	);
+	CREATE INDEX IF NOT EXISTS idx_email_log_created ON EmailLog(created_at);
+	CREATE INDEX IF NOT EXISTS idx_email_log_category_created ON EmailLog(category, created_at);
+
 	CREATE TABLE IF NOT EXISTS Server (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		name TEXT NOT NULL,

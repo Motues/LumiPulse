@@ -15,6 +15,7 @@ import (
 	"lumipluse-backend/internal/checker"
 	"lumipluse-backend/internal/config"
 	h "lumipluse-backend/internal/handler/http"
+	"lumipluse-backend/internal/model"
 	"lumipluse-backend/internal/pkg/utils"
 	"lumipluse-backend/internal/repository/sqlite"
 
@@ -81,6 +82,11 @@ func main() {
 	// 设置项读多写少（CORS 中间件每个请求都会读），启动时灌入内存缓存
 	utils.WarmupSettings()
 	repo := sqlite.NewRepository(db)
+	// 邮件发送记录：utils 在每次投递后回调这里写库（见 pkg/utils/email_log.go），
+	// 避免 pkg 层反向依赖仓储层。必须在检查器启动前注册，否则启动初期的邮件不会被记录。
+	utils.SetEmailLogSink(func(rec *model.EmailLog) error {
+		return repo.CreateEmailLog(context.Background(), rec)
+	})
 	handler := &h.Handler{Repo: repo, Version: Version}
 
 	// 收到 SIGINT / SIGTERM 时取消该 context，用来停机；
