@@ -12,8 +12,7 @@ dist
 dist-ssr
 *.local
 
-# pnpm 本地生成（不同 pnpm 版本会重写，与项目源码无关）
-pnpm-workspace.yaml
+# pnpm 10 的 overrides 配置保存在 pnpm-workspace.yaml，需要纳入版本管理
 
 # Editor directories and files
 .vscode/*
