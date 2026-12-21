@@ -1,143 +1,142 @@
 # LumiPulse Backend
 
-LumiPulse 状态监控系统后端服务。
+English | [简体中文](README.zh-CN.md)
 
-## 技术栈
+Backend service for the LumiPulse status monitoring system.
+
+## Tech stack
 
 - Go + Gin + SQLite
 
-## 开发
+## Development
 
 ```bash
 go run main.go
 ```
 
-## 构建
+## Build
 
 ```bash
 go build -o lumipluse-backend main.go
 ```
 
-## 配置
+## Configuration
 
-配置文件位于 `config/config.yaml`：
+The configuration file lives at `config/config.yaml`:
 
 ```yaml
 PORT: 17171
-# 全局跳过 HTTPS 证书校验（默认 false）。
-# 建议保持关闭，改为在后台「服务管理」里对单个自签证书服务单独开启。
+# Skip HTTPS certificate verification globally (default false).
+# Recommended off; enable it per self-signed service in the admin UI ("Service Management") instead.
 INSECURE_SKIP_VERIFY: false
-# 心跳原始数据保留天数，同时是延迟接口 days 参数的上限（默认 30）
+# Days to keep raw heartbeat data; also the upper bound for the latency API's days parameter (default 30)
 HEARTBEAT_RETENTION_DAYS: 30
-# 每日汇总数据保留天数，同时是每日统计接口 days 参数的上限（默认 90）
+# Days to keep daily aggregate data; also the upper bound for the daily statistics API's days parameter (default 90)
 DAILY_RETENTION_DAYS: 90
-# 邮件发送记录（后台「邮件管理」）保留天数（默认 90），过期记录由检查器每日清理
+# Days to keep email delivery records (admin "Email Management", default 90); expired records are cleaned up daily by the checker
 EMAIL_LOG_RETENTION_DAYS: 90
-# 服务端生成内容（RSS / Atom 订阅源、告警邮件、月度 SLA 报告邮件、检查器
-# 自动创建的事件与进展文案）的语言：zh-CN（默认）或 en-US。
-# 前端界面语言由浏览器决定，不受该项影响。
+# Language of server-generated content (RSS / Atom feeds, alert emails, monthly SLA report emails,
+# incidents and updates auto-created by the checker): zh-CN (default) or en-US.
+# The frontend UI language is decided by the browser and is not affected by this option.
 LANG: zh-CN
-# 单轮探测的最大并发数（默认 8，上限 64）。服务多且容易同时超时时可调大。
+# Maximum concurrent probes per round (default 8, max 64). Increase it when monitoring many services that time out together.
 MAX_PROBE_CONCURRENCY: 8
-# 维护计划开始前的提前提醒量（分钟，默认 30）；0 表示关闭提醒。
-# 提醒通过邮件与 webhook（事件类型 maintenance）发送。
+# How many minutes before a maintenance window starts to send a reminder (default 30); 0 disables reminders.
+# Reminders are sent by email and webhook (event type maintenance).
 MAINTENANCE_REMIND_MINUTES: 30
 ```
 
-可通过 `PORT` 环境变量覆盖端口。
+The port can be overridden with the `PORT` environment variable.
 
-单次探测超时不再硬编码：每个服务可在后台「服务管理」里单独设置
-`timeout_seconds`（1~300 秒，留空/0 使用默认 10 秒），慢接口不会被误判为故障。
+Per-probe timeouts are no longer hard-coded: each service can set
+`timeout_seconds` in the admin UI ("Service Management") (1–300 seconds; empty / 0 uses the default of 10 seconds), so slow APIs are not falsely marked down.
 
-## 订阅者通知与退订
+## Subscriber notifications and unsubscribe
 
-公开状态页提交的订阅**立即生效**（不做双重确认）。服务异常 / 恢复时，除 `notify_emails`
-外还会按订阅者选择的服务列表投递：订阅列表为空表示订阅全部服务（含将来新增的）。
+Subscriptions submitted on the public status page take effect **immediately** (no double opt-in). On incident / recovery, notifications are delivered according to each subscriber's selected service list in addition to `notify_emails`: an empty subscription list means all services (including services added later).
 
-每封订阅者邮件底部带退订 / 偏好管理链接：`<site_url>/unsubscribe?email=...&token=...`。
-令牌是 `HMAC-SHA256(unsubscribe_secret, 小写邮箱)`，密钥首次使用时自动生成并存库，
-因此链接无法被猜到，也无法用来退订他人邮箱。退订页可一键退订，也可调整订阅的服务范围。
-`site_url` 未配置时退回 `allow_origin` 的第一个来源；两者都为空则该邮件不带退订区块。
+Every subscriber email ends with an unsubscribe / preferences link: `<site_url>/unsubscribe?email=...&token=...`.
+The token is `HMAC-SHA256(unsubscribe_secret, lowercase email)`; the secret is generated automatically on first use and stored in the database,
+so links cannot be guessed and cannot be used to unsubscribe someone else's email address. The unsubscribe page lets you unsubscribe in one click or adjust the subscribed services.
+When `site_url` is not configured, it falls back to the first origin in `allow_origin`; if both are empty, the email has no unsubscribe section.
 
-## 报告邮件（月报 / 周报）
+## Report emails (monthly / weekly)
 
-在后台「通知管理」里配置，开关与收件人都存数据库：
+Configured in the admin "Notification Management" page; toggles and recipients are stored in the database:
 
-- **月度 SLA 报告**：检测到进入新月份时发送上一个自然月的报告。
-- **周报摘要**：在选定的星期几（默认周一）发送「往前 7 天」的摘要，版式与月报一致，
-  并附带与上一周的环比。
+- **Monthly SLA report**: when a new month is detected, sends the report for the previous calendar month.
+- **Weekly summary**: on the selected weekday (default Monday), sends a summary of the "previous 7 days" in the same layout as the monthly report,
+  with a week-over-week comparison.
 
-两者都由检查器的每日任务驱动（`handler.SendScheduledReportsIfDue`），各自记录去重标记，
-同一天内重启不会重复发送；报告语言由 `sla_report_language` 控制，留空跟随 `LANG`。
+Both are driven by the checker's daily task (`handler.SendScheduledReportsIfDue`); each records a dedup marker,
+so a restart on the same day does not resend them. The report language is controlled by `sla_report_language`; when empty it follows `LANG`.
 
-## 邮件发送记录
+## Email delivery records
 
-所有邮件（告警 / 恢复 / 升级 / 维护提醒 / 证书到期 / 订阅者通知 / 周报 / 月报 / 测试邮件）
-在投递后都会写一条记录到 `EmailLog` 表，后台「邮件管理」页可按业务分类筛选，查看状态、
-收件人、主题、纯文本正文与失败原因。分类与关联信息通过 `utils.MailMeta` 传入
-（见 `pkg/utils/email_log.go`），落库入口由 `main.go` 注入，`utils` 不直接依赖仓储层。
+All emails (alerts / recovery / escalation / maintenance reminders / certificate expiry / subscriber notifications / weekly reports / monthly reports / test emails)
+write a record to the `EmailLog` table after delivery. The admin "Email Management" page filters by business category and shows status,
+recipient, subject, plain-text body, and failure reason. Category and related information are passed via `utils.MailMeta`
+(see `pkg/utils/email_log.go`); the persistence hook is injected by `main.go`, and `utils` does not depend on the repository layer directly.
 
-- 正文只保留纯文本版本，最多 4000 字符（HTML 邮件入库前会转成纯文本）；
-- 记录保留天数由 `EMAIL_LOG_RETENTION_DAYS` 控制（默认 90），检查器每日清理过期记录；
-- 邮件记录写入失败只记日志，不影响发信本身。
+- The body keeps only the plain-text version, up to 4000 characters (HTML emails are converted to plain text before storing);
+- Retention is controlled by `EMAIL_LOG_RETENTION_DAYS` (default 90); the checker cleans up expired records daily;
+- A failed write of an email record is only logged and does not affect sending itself.
 
-## 告警静默与免打扰
+## Alert silencing and quiet hours
 
-告警策略在后台「通知管理 → 告警静默与免打扰」里配置（存数据库，改完立即生效，无需重启）：
+Alert policies are configured in the admin "Notification Management → Alert Silencing & Quiet Hours" page (stored in the database, effective immediately, no restart required):
 
-- **冷却窗口**（`alert_cooldown_minutes`）：同一服务在窗口内只通知一次，用于抑制服务在阈值
-  附近抖动时的重复轰炸。事件照常创建，只是不重复通知。
-- **免打扰时段**（`quiet_hours_start` / `quiet_hours_end`，北京时间，支持跨零点）：时段内不发
-  告警邮件（异常与恢复），webhook 照常投递；`critical` 级别穿透。维护计划与证书到期提醒是
-  一次性通知，不受免打扰影响。
+- **Cooldown window** (`alert_cooldown_minutes`): the same service is notified only once per window, suppressing repeated alerts while a service flaps around the threshold.
+  Incidents are still created, just not re-notified.
+- **Quiet hours** (`quiet_hours_start` / `quiet_hours_end`, Beijing time, may span midnight): no alert emails (incident or recovery) are sent during this period;
+  webhooks are still delivered; the `critical` level bypasses quiet hours. Maintenance windows and certificate expiry reminders are one-off notifications and are not affected by quiet hours.
 
-## 通知模板
+## Notification templates
 
-「通知管理 → 通知模板」可为四类通知（异常 / 恢复 / 维护提醒 / 证书到期）分别自定义主题与正文，
-留空则用内置的中/英文案。变量写成 `{{service}}`、`{{duration}}` 这种形式，支持哪些变量见
-`doc/api.md` 的「通知模板」一节，也可在设置页的变量说明里直接看到。
+"Notification Management → Notification Templates" lets you customize the subject and body for four notification types (incident / recovery / maintenance reminder / certificate expiry);
+empty fields fall back to the built-in Chinese / English text. Variables are written as `{{service}}`, `{{duration}}`, and so on; see the "Notification templates" section of
+`doc/api.md` for the supported variables — they are also shown in the variable reference on the settings page.
 
-实现要点：模板是**纯文本**（见 `i18n/template.go` 的 `RenderTemplate`），写入邮件时统一做
-HTML 转义与换行处理（`utils.textToHTML`），因此同一份模板既能用于邮件正文，也能原样作为
-webhook 的 `message`，且变量值不会破坏邮件结构。邮件与 webhook 共用同一份渲染结果。
+Implementation notes: templates are **plain text** (see `RenderTemplate` in `i18n/template.go`); when written to email, HTML escaping and line-break handling are applied (`utils.textToHTML`),
+so the same template can be used for the email body and verbatim as the webhook `message`, and variable values cannot break the email structure. Email and webhook share the same rendered result.
 
-## API 密钥的权限控制
+## API key permissions
 
-会话 Token（`/admin/login`）代表管理员本人，不受限制；API 密钥受两层限制：
+Session tokens (`/admin/login`) represent the admin themselves and are unrestricted; API keys are restricted on two layers:
 
-1. **范围** `scope`：`read`（默认，只允许 GET/HEAD/OPTIONS）或 `write`。创建时留空按 `read` 处理；
-   历史密钥在迁移时统一置为 `read`，需要写的集成请在「API 密钥管理」里改成 `write`。
-2. **限流** `rate_limit_per_minute`：每分钟请求上限（0 = 不限制），超出返回 429 + `Retry-After: 60`。
-   限流状态只存内存（进程内按密钥计每分钟），重启即重新计数。
+1. **Scope** `scope`: `read` (default, only GET/HEAD/OPTIONS allowed) or `write`. Empty at creation is treated as `read`;
+   legacy keys are migrated to `read`; integrations that need writes should switch to `write` in "API Key Management".
+2. **Rate limit** `rate_limit_per_minute`: maximum requests per minute (0 = unlimited); exceeding it returns 429 + `Retry-After: 60`.
+   Rate-limit state is kept in memory only (per key per minute within the process) and resets on restart.
 
-此外，**删除服务 / 导入覆盖数据 / 修改管理员账号**三类高危操作一律不接受 API 密钥
-（返回 403），只能用会话登录调用——密钥泄漏的影响面通常远大于会话泄漏。
+In addition, three high-risk operations — **deleting a service / importing and overwriting data / changing the admin account** — never accept API keys
+(403 is returned) and can only be called with a session login — a leaked key usually has a much larger blast radius than a leaked session.
 
-## HTTPS 证书到期监控
+## HTTPS certificate expiry monitoring
 
-HTTPS 服务探测成功时会读取对端叶子证书的 `NotAfter`，写入 `Service.cert_expires_at`，
-公开状态页与管理端服务详情都会展示到期时间与剩余天数。剩余不足 30 天 / 7 天
-（含已过期）各发送一次通知（邮件 + webhook `cert_expiring`），同一等级不重复提醒，
-证书续期后重新计数。纯 HTTP 服务与 TCP 探测不参与（后者需要额外的 TLS 握手）。
+When an HTTPS service probe succeeds, the peer leaf certificate's `NotAfter` is read and stored in `Service.cert_expires_at`;
+both the public status page and the admin service detail show the expiry time and remaining days. Notifications are sent once when fewer than 30 days / 7 days
+remain (including already expired) (email + webhook `cert_expiring`); the same tier is not reminded again, and counting restarts after the certificate is renewed.
+Plain HTTP services and TCP probes do not take part (the latter would need an extra TLS handshake).
 
-证书提醒的**邮件**按 5 分钟聚合窗口合并投递：窗口内多个服务同时触发时只发一封（主题为
-「N 个服务的证书即将到期」，正文是各服务模板渲染结果的拼接），避免集中续期时收到一堆
-内容雷同的信；只有一条时仍按原来的单服务邮件发送（同样等窗口结束，最多延迟 5 分钟）。
-webhook 不参与合并，仍按服务逐条推送。聚合缓冲只在内存中，进程退出时会立刻把待发提醒发出。
+Certificate reminder **emails** are merged in a 5-minute aggregation window: when multiple services trigger within the window, only one email is sent (subject
+"N services' certificates are expiring soon", body is the concatenation of each service's rendered template), avoiding a pile of near-identical emails during mass renewals;
+with only one reminder it is still sent as the original single-service email (likewise waiting for the window to end, up to 5 minutes of delay).
+Webhooks are not merged and are still pushed per service. The aggregation buffer is in memory only; pending reminders are sent immediately on process exit.
 
-## 端点
+## Endpoints
 
-- `GET /api/v1/health` — liveness，只表示进程存活
-- `GET /api/v1/ready` — readiness，会检查数据库连通性，不可用时返回 503
-- `GET /badge/:hash.svg` — 对外状态徽章（无需鉴权，`Cache-Control: public, max-age=60`）
-- `GET /api/v1/services/:hash/latency-heatmap?days=7` — 按「日期 × 小时」聚合的响应时间热力图
+- `GET /api/v1/health` — liveness, only indicates that the process is alive
+- `GET /api/v1/ready` — readiness, checks database connectivity and returns 503 when unavailable
+- `GET /badge/:hash.svg` — public status badge (no authentication, `Cache-Control: public, max-age=60`)
+- `GET /api/v1/services/:hash/latency-heatmap?days=7` — response-time heatmap aggregated by "date × hour"
 
-服务收到 `SIGINT` / `SIGTERM` 后会停机：先停止接受新请求并等待在途请求结束，
-再停止检查器并关闭数据库连接。
+On `SIGINT` / `SIGTERM` the service shuts down: it first stops accepting new requests and waits for in-flight requests to finish,
+then stops the checker and closes the database connection.
 
-数据库连接启用了 WAL 与 `busy_timeout`，检查器与接口可并发读写；备份时请
-一并处理 `data.db-wal` / `data.db-shm`，或先执行一次 checkpoint。
+The database connection enables WAL and `busy_timeout`, so the checker and the API can read and write concurrently; when backing up,
+include `data.db-wal` / `data.db-shm` as well, or run a checkpoint first.
 
-## API 文档
+## API documentation
 
-参见 [doc/api.md](../doc/api.md)。
+See [doc/api.md](../doc/api.md) (Chinese).
