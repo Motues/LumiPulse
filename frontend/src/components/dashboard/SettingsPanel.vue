@@ -30,7 +30,14 @@ async function load() {
 async function save() {
   saving.value = true
   try {
-    await api.updateSettings(settings.value)
+    // 只提交系统设置页负责的字段，避免误覆盖监控设置页维护的参数
+    const payload: Record<string, string> = {
+      site_name: settings.value['site_name'] ?? '',
+      site_icon: settings.value['site_icon'] ?? '',
+      show_admin_footer_button: settings.value['show_admin_footer_button'] ?? 'true',
+      custom_footer: settings.value['custom_footer'] ?? '',
+    }
+    await api.updateSettings(payload)
 
     // Sync to live site config
     if (settings.value['site_name']) {

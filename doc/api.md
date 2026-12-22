@@ -858,10 +858,27 @@ GET /api/v1/incidents/:hash
     "resolution": "扩容连接池并给慢查询补上索引",
     "postmortemUrl": "https://example.com/postmortems/2026-05-08",
     "postmortemPublic": true,
-    "updates": []
+    "updates": [],
+    "serviceTimelines": [
+      {
+        "serviceId": 1,
+        "serviceName": "API 服务",
+        "start": "2026-05-08T18:00:00Z",
+        "end": "2026-05-08T18:45:00Z",
+        "segments": [
+          { "start": "2026-05-08T18:00:00Z", "end": "2026-05-08T18:10:00Z", "status": "outage" },
+          { "start": "2026-05-08T18:10:00Z", "end": "2026-05-08T18:45:00Z", "status": "degraded" }
+        ]
+      }
+    ]
   }
 }
 ```
+
+`serviceTimelines` 仅事件详情接口返回：按事件起止时间（未解决事件截止当前时刻；合并事件会扩展到
+整棵事件树的最早开始/最晚结束）为每个受影响服务给出一段连续状态。`status` 取值：
+`operational`（正常）、`degraded`（异常/降级）、`outage`（故障）、`maintenance`（维护，优先于其他状态）。
+同一服务在合并树里存在多段事件时区间会自动合并，不会重复或重叠。
 
 > **事后复盘（Postmortem）**：`rootCause` / `resolution` / `postmortemUrl` 三个字段仅在
 > 该事件勾选了「对外公开复盘」（`postmortemPublic: true`）时才会返回；未勾选时后端会
@@ -1231,6 +1248,13 @@ GET /api/v1/admin/settings
     "alert_escalation_enabled": "false",
     "alert_escalation_minutes": "15",
     "alert_escalation_repeat_minutes": "",
+    "default_incident_impact": "major",
+    "anomaly_detection_enabled": "true",
+    "anomaly_window_minutes": "10",
+    "anomaly_min_samples": "5",
+    "anomaly_min_failures": "3",
+    "anomaly_failure_threshold_percent": "30",
+    "anomaly_recovery_minutes": "10",
     "webhook_enabled": "false",
     "webhook_type": "generic",
     "webhook_url": "",
@@ -1274,6 +1298,23 @@ PUT /api/v1/admin/settings
 `admin_password` / `smtp_pass` / `webhook_secret` 属敏感项：读取时返回空字符串，
 提交时空值表示「保持原值不变」。`last_sla_report_month` 与 `weekly_report_last_sent`
 是服务端自己维护的去重标记，可读但会被写入请求忽略。
+
+#### 默认影响等级与不稳定异常检测
+
+| 设置项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `default_incident_impact` | `major` | 新建事件（含检查器自动创建）的默认影响等级：`minor` / `major` / `critical`。手动创建事件时请求体里的 `impact` 留空也会使用该值 |
+| `anomaly_detection_enabled` | `true` | 是否启用短时间失败率检测。`false` 时退回仅按连续失败阈值创建事件 |
+| `anomaly_window_minutes` | `10` | 滑动检测窗口（1~1440 分钟）。探测间隔较长时会自动放宽到至少容纳 `anomaly_min_samples` 个样本 |
+| `anomaly_min_samples` | `5` | 窗口内最少探测样本数 |
+| `anomaly_min_failures` | `3` | 窗口内最少失败次数 |
+| `anomaly_failure_threshold_percent` | `30` | 窗口内失败率阈值（1~100） |
+| `anomaly_recovery_minutes` | `10` | 恢复稳定窗口：最近这段时间内无失败且连续成功达到阈值才自动恢复 |
+
+检测流程：连续失败达到 `triggerCount` 仍走「服务异常」快速通道；未达到连续阈值但窗口内
+同时满足最少失败次数与失败率时，创建标题为「服务 X 不稳定」的事件（英文为
+`%s service unstable`）。抖动期间只保留同一个活跃事件，满足恢复稳定窗口后只解决/通知一次。
+维护窗口内的探测不计入异常检测窗口，进程重启时会从最近心跳恢复窗口数据。
 
 #### 报告邮件（月报 / 周报）
 
@@ -1344,7 +1385,7 @@ PUT /api/v1/admin/settings
 行为约定：
 
 - 免打扰时段内**不发告警邮件**（异常与恢复都不发），**webhook 照常投递**——夜间仍能通过群机器人/手机收到，只是不往邮箱堆。
-- `critical` 级别（事件 `impact`）的异常**穿透免打扰**，无论何时都发邮件。自动创建的事件目前固定为 `major`。
+- `critical` 级别（事件 `impact`）的异常**穿透免打扰**，无论何时都发邮件。自动创建事件使用 `default_incident_impact`（默认 `major`）。
 - 冷却窗口只作用于「异常」通知；恢复通知始终发送，避免出现「恢复了却没人知道」。
 - **合并事件的邮件按「受影响服务集合」判断**：只要其中任意一个服务在「监控服务」白名单内就会发一封
   （不是每个服务一封），恢复邮件与升级邮件同理；订阅者只要订阅了其中任意一个服务就会收到。
@@ -1816,7 +1857,7 @@ PUT /api/v1/admin/services/reorder
 POST /api/v1/admin/incidents
 ```
 
-创建故障事件时会自动更新关联服务的状态：
+`impact` 可省略，省略时使用系统设置 `default_incident_impact`（默认 `major`）。创建故障事件时会自动更新关联服务的状态：
 - `critical` → 服务状态设为 `outage`
 - `major` / `minor` → 服务状态设为 `degraded`
 
@@ -1878,6 +1919,7 @@ GET /api/v1/admin/incidents/:id
 ```
 
 `children` 为已合并到该事件的子事件列表。`updates` 中包含 `isInternal` 字段，标记是否为系统内部记录。
+响应同样包含 `serviceTimelines`（字段格式与公开事件详情一致），用于管理端事件详情页展示每个受影响服务的状态时间线。
 
 ---
 
@@ -2005,16 +2047,19 @@ DELETE /api/v1/admin/incidents/:id
 POST /api/v1/admin/incidents/:id/merge
 ```
 
-将指定事件合并为当前事件的子事件。被合并的事件状态会跟随主事件同步变更。
+将指定事件合并为当前事件的子事件。子事件保持自身状态，不随合并被强制改写。
 
 - 子事件（`parentId` 不为 `null`）不能再作为合并源，也不能再接收其他事件（避免多级嵌套）。
-- **已解决的事件不能作为合并目标**（返回 `400`）：父事件解决时已经同步过子事件，之后挂进去的
-  事件不会再被解决，会在公开列表里彻底消失。
+- **已解决事件可以作为主事件，也可以作为被合并事件**；但未解决的事件不能并入已解决主事件
+  （返回 `400`，避免子事件在公开列表与自动解决逻辑里变成幽灵事件）。
 - 合并是原子的：校验、写父子关系、重挂子树、合并 `affectedServices` 在同一个事务里完成。
   两个方向相反的并发合并不会同时成功，第二个返回 `409`（事件状态已变化），因此不会出现
   `A→B` 与 `B→A` 同时成立的循环父子。
 - 被合并事件如果自己已经带子事件，其子树会被**上提一层**挂到目标事件下（始终只有一层父子），
-  目标事件的 `affectedServices` 取所有相关服务的并集。
+  子事件保持各自原有状态；目标事件的 `affectedServices` 取所有相关服务的并集。
+- 事件详情返回的 `serviceTimelines` 会按服务合并同一服务在整棵事件树中的时间线（主事件本身
+  就是该服务，或主事件下已有该服务的子事件时，区间合并去重，展示范围扩展到整棵树的最早开始/
+  最晚结束）。
 - 事件解决时会把所有子事件一并置为 `resolved`（并补写 `resolvedAt`），并恢复全部受影响服务的状态。
 
 **请求**

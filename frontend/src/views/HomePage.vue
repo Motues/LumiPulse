@@ -10,6 +10,7 @@ import PublicServiceDetail from '../components/PublicServiceDetail.vue'
 import PublicHeader from '../components/PublicHeader.vue'
 import PublicFooter from '../components/PublicFooter.vue'
 import PublicSubscribeModal from '../components/PublicSubscribeModal.vue'
+import PublicIncidentCard from '../components/PublicIncidentCard.vue'
 import { useI18n } from '../composables/useI18n'
 
 const route = useRoute()
@@ -17,6 +18,7 @@ const router = useRouter()
 const { t, formatDateWithWeekday, formatMaintenanceRange, formatMaintenanceStart } = useI18n()
 const summary = ref<SummaryResponse | null>(null)
 const incidents = ref<Incident[]>([])
+const incidentTotalPage = ref(0)
 const loading = ref(true)
 const error = ref('')
 const showSubscribeModal = ref(false)
@@ -204,10 +206,11 @@ onMounted(async () => {
   try {
     const [sumRes, incRes] = await Promise.all([
       api.getSummary(),
-      api.getPublicIncidents(1, 10),
+      api.getPublicIncidents(1, 5),
     ])
     summary.value = sumRes.data
     incidents.value = incRes.data.incidents
+    incidentTotalPage.value = incRes.data.pagination.totalPage
     await loadDailyStats()
   } catch (e: any) {
     error.value = e.message || t('common.loadFailed')
@@ -220,10 +223,11 @@ onMounted(async () => {
     try {
       const [sumRes, incRes] = await Promise.all([
         api.getSummary(),
-        api.getPublicIncidents(1, 10),
+        api.getPublicIncidents(1, 5),
       ])
       summary.value = sumRes.data
       incidents.value = incRes.data.incidents
+      incidentTotalPage.value = incRes.data.pagination.totalPage
     } catch {
       error.value = t('common.dataRefreshFailed')
     }
@@ -405,41 +409,24 @@ onUnmounted(() => {
         </div>
       </section>
 
-      <!-- Past Incidents — 仅首页展示，详情页不出现。单卡片列表 + 内嵌分割线 -->
+      <!-- Past Incidents — 仅首页展示最近 5 条，更多请在公开事件列表页查看 -->
       <section v-if="!isDetailView && incidents.length > 0" class="mb-10">
         <h2 class="text-lg font-bold mb-4" style="color: var(--text-color);">{{ t('home.pastIncidents') }}</h2>
         <div class="rounded-2xl overflow-hidden" style="border: 1px solid var(--button-border-color);">
           <template v-for="(inc, idx) in incidents" :key="inc.publicHash">
-            <div
-              class="px-6 py-5 cursor-pointer transition-colors hover:bg-[var(--card-hover)]"
-              @click="router.push(`/incidents/${inc.publicHash}`)"
-            >
-              <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                <div class="flex items-center gap-2 min-w-0">
-                  <h3 class="text-base font-bold truncate" :class="{
-                    'text-red-500 dark:text-red-400': inc.impact === 'critical',
-                    'text-orange-500 dark:text-orange-400': inc.impact === 'major',
-                    'text-yellow-500 dark:text-yellow-400': inc.impact === 'minor',
-                  }">{{ inc.title }}</h3>
-                  <span v-if="inc.updates && inc.updates.length > 0" class="text-xs font-medium px-2 py-0.5 rounded flex-shrink-0" :class="{
-                    'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400': inc.updates[inc.updates.length - 1].status === 'investigating' || inc.updates[inc.updates.length - 1].status === 'identified',
-                    'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400': inc.updates[inc.updates.length - 1].status === 'monitoring',
-                    'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400': inc.updates[inc.updates.length - 1].status === 'resolved',
-                  }">{{ incidentStatusLabel(inc.updates[inc.updates.length - 1].status) }}</span>
-                </div>
-                <div class="text-sm font-medium flex-shrink-0" style="color: var(--text-color); opacity: 0.5;">{{ formatDateWithWeekday(inc.createdAt) }}</div>
-              </div>
-              <p v-if="inc.updates && inc.updates.length > 0" class="text-sm mt-2" style="color: var(--text-color); opacity: 0.5;">
-                {{ inc.updates[inc.updates.length - 1].content }}
-              </p>
-            </div>
+            <PublicIncidentCard :incident="inc" />
             <!-- 分割线与左右边框保持间距，末条不画 -->
-            <div
-              v-if="idx < incidents.length - 1"
-              class="h-px mx-6"
-              style="background-color: var(--button-border-color);"
-            />
+            <div v-if="idx < incidents.length - 1" class="h-px mx-6" style="background-color: var(--button-border-color);" />
           </template>
+          <button
+            v-if="incidentTotalPage > 1"
+            @click="router.push('/incidents')"
+            class="w-full px-6 py-3.5 text-sm font-medium flex items-center justify-center gap-1 transition-colors hover:bg-[var(--card-hover)]"
+            style="color: var(--text-color); opacity: 0.65; border-top: 1px solid var(--button-border-color);"
+          >
+            {{ t('home.viewAllIncidents') }}
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" /></svg>
+          </button>
         </div>
       </section>
     </template>

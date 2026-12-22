@@ -16,6 +16,12 @@ const router = createRouter({
       component: () => import('../views/HomePage.vue'),
     },
     {
+      // 公开事件列表：首页只展示最近 5 条，更多事件在这里按页查看
+      path: '/incidents',
+      name: 'incidents',
+      component: () => import('../views/IncidentsPage.vue'),
+    },
+    {
       // 使用随机 hash 而非自增 ID 访问事件详情页
       path: '/incidents/:hash',
       name: 'incident-detail',

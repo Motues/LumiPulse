@@ -6,6 +6,7 @@ import type { Incident, ServiceSummary } from '../api/types'
 import PublicHeader from '../components/PublicHeader.vue'
 import PublicFooter from '../components/PublicFooter.vue'
 import PublicSubscribeModal from '../components/PublicSubscribeModal.vue'
+import ServiceTimeline from '../components/ServiceTimeline.vue'
 import { useI18n } from '../composables/useI18n'
 
 const route = useRoute()
@@ -54,15 +55,20 @@ onMounted(async () => {
     ])
     incident.value = incRes.data
 
-    // Resolve affected service names
-    const allSvcs = sumRes.data.services
-    const affectedIds = incRes.data.affectedServices
-      ? incRes.data.affectedServices.split(',').map(Number).filter(Boolean)
-      : [incRes.data.serviceId]
-    serviceNames.value = affectedIds.map(id => {
-      const svc = allSvcs.find((s: ServiceSummary) => s.id === id)
-      return svc ? svc.name : t('home.serviceLabel', { id })
-    })
+    // Resolve affected service names：优先使用时间线接口带回的名称（隐藏服务也会包含）
+    const timelines = incRes.data.serviceTimelines || []
+    if (timelines.length > 0) {
+      serviceNames.value = timelines.map(tl => tl.serviceName || t('home.serviceLabel', { id: tl.serviceId }))
+    } else {
+      const allSvcs = sumRes.data.services
+      const affectedIds = incRes.data.affectedServices
+        ? incRes.data.affectedServices.split(',').map(Number).filter(Boolean)
+        : [incRes.data.serviceId]
+      serviceNames.value = affectedIds.map(id => {
+        const svc = allSvcs.find((s: ServiceSummary) => s.id === id)
+        return svc ? svc.name : t('home.serviceLabel', { id })
+      })
+    }
   } catch (e: any) {
     error.value = e.message || t('home.loadIncidentFailed')
   } finally {
@@ -126,6 +132,24 @@ onMounted(async () => {
           </div>
         </div>
       </div>
+
+      <!-- 服务级状态时间线：每个受影响服务一条，按事件起止时间展示 -->
+      <section v-if="incident.serviceTimelines && incident.serviceTimelines.length > 0" class="mb-8">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <h2 class="text-lg font-bold" style="color: var(--text-color);">{{ t('home.serviceTimeline') }}</h2>
+          <div class="flex items-center gap-3 text-xs" style="color: var(--text-color); opacity: 0.55;">
+            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-sm" style="background-color: #34a761;"></span>{{ t('status.operational') }}</span>
+            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-sm" style="background-color: #fda305;"></span>{{ t('status.degraded') }}</span>
+            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-sm" style="background-color: #df2d2a;"></span>{{ t('status.outage') }}</span>
+            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-sm" style="background-color: #3b82f6;"></span>{{ t('status.maintenance') }}</span>
+          </div>
+        </div>
+        <div class="rounded-2xl p-6 space-y-1" style="border: 1px solid var(--button-border-color);">
+          <div v-for="tl in incident.serviceTimelines" :key="tl.serviceId">
+            <ServiceTimeline :timeline="tl" />
+          </div>
+        </div>
+      </section>
 
       <!-- Timeline：标题移到卡片外，与首页区块保持一致 -->
       <section class="mb-8">

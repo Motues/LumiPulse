@@ -85,11 +85,58 @@ func countUpdates(t *testing.T, db *sqlx.DB, status string) int {
 	return n
 }
 
+// testClock 让测试推进检查器时钟，避免真实等待 10 分钟恢复稳定窗口。
+// 每次 feed 默认前进 2 分钟：5 次连续成功正好覆盖默认恢复窗口。
+type testClock struct {
+	mu sync.Mutex
+	at time.Time
+}
+
+func (c *testClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.at
+}
+
+func (c *testClock) Advance(d time.Duration) {
+	c.mu.Lock()
+	c.at = c.at.Add(d)
+	c.mu.Unlock()
+}
+
+var testClocks sync.Map // *HealthChecker -> *testClock
+
+func newTestChecker(repo repository.Repository, insecure bool, concurrency int) *HealthChecker {
+	hc := New(repo, insecure, concurrency)
+	clk := &testClock{at: time.Now()}
+	testClocks.Store(hc, clk)
+	hc.now = clk.Now
+	return hc
+}
+
+func clockFor(hc *HealthChecker) *testClock {
+	v, ok := testClocks.Load(hc)
+	if !ok {
+		clk := &testClock{at: time.Now()}
+		testClocks.Store(hc, clk)
+		hc.now = clk.Now
+		return clk
+	}
+	return v.(*testClock)
+}
+
 func feed(t *testing.T, hc *HealthChecker, svc *model.Service, task *model.ProbeTask, up bool, times int) {
 	t.Helper()
+	feedEvery(t, hc, svc, task, up, times, 2*time.Minute)
+}
 
+func feedEvery(t *testing.T, hc *HealthChecker, svc *model.Service, task *model.ProbeTask, up bool, times int, step time.Duration) {
+	t.Helper()
+
+	clk := clockFor(hc)
 	for i := 0; i < times; i++ {
-		hc.trackProbeState(context.Background(), svc, task, up)
+		clk.Advance(step)
+		hc.trackProbeState(context.Background(), svc, task, up, false)
 	}
 }
 
@@ -107,7 +154,7 @@ func TestConcurrentFailuresDoNotCreateCircularMerge(t *testing.T) {
 		taskA := testProbeTask(t, repo, svcA.ID, srv.ID, 5)
 		taskB := testProbeTask(t, repo, svcB.ID, srv.ID, 5)
 
-		hc := New(repo, false, 8)
+		hc := newTestChecker(repo, false, 8)
 
 		start := make(chan struct{})
 		var wg sync.WaitGroup
@@ -182,7 +229,7 @@ func TestResolveNotifiesOnce(t *testing.T) {
 	svc := testService(t, repo, "single.example")
 	task := testProbeTask(t, repo, svc.ID, srv.ID, 5)
 
-	hc := New(repo, false, 4)
+	hc := newTestChecker(repo, false, 4)
 	feed(t, hc, svc, task, false, 5)
 	feed(t, hc, svc, task, true, 5)
 
@@ -218,7 +265,7 @@ func TestLegacyIncidentWithoutAffectedServices(t *testing.T) {
 	}
 	incID, _ := res.LastInsertId()
 
-	hc := New(repo, false, 4)
+	hc := newTestChecker(repo, false, 4)
 	// 故障阶段会把现存事件挂到内存状态上（不会新建事件）
 	feed(t, hc, svc, task, false, 5)
 	if incidents := allIncidents(t, repo); len(incidents) != 1 {
@@ -250,7 +297,7 @@ func TestMergedChildResolvedWithParent(t *testing.T) {
 	taskA := testProbeTask(t, repo, svcA.ID, srv.ID, 5)
 	taskB := testProbeTask(t, repo, svcB.ID, srv.ID, 5)
 
-	hc := New(repo, false, 4)
+	hc := newTestChecker(repo, false, 4)
 	feed(t, hc, svcA, taskA, false, 5)
 	feed(t, hc, svcB, taskB, false, 5)
 
@@ -303,12 +350,12 @@ func TestRestartThenRecoverNotifiesOnce(t *testing.T) {
 	taskA := testProbeTask(t, repo, svcA.ID, srv.ID, 5)
 	taskB := testProbeTask(t, repo, svcB.ID, srv.ID, 5)
 
-	hc := New(repo, false, 4)
+	hc := newTestChecker(repo, false, 4)
 	feed(t, hc, svcA, taskA, false, 5)
 	feed(t, hc, svcB, taskB, false, 5)
 
 	// 模拟进程重启：换一个全新的 checker，内存里的 autoIncidentID 全部丢失
-	hc = New(repo, false, 4)
+	hc = newTestChecker(repo, false, 4)
 
 	feed(t, hc, svcA, taskA, true, 5)
 	feed(t, hc, svcB, taskB, true, 5)
@@ -344,7 +391,7 @@ func TestManualMergeResolvesThroughRoot(t *testing.T) {
 	taskA := testProbeTask(t, repo, svcA.ID, srv.ID, 5)
 	taskB := testProbeTask(t, repo, svcB.ID, srv.ID, 5)
 
-	hc := New(repo, false, 4)
+	hc := newTestChecker(repo, false, 4)
 	feed(t, hc, svcA, taskA, false, 5)
 	feed(t, hc, svcB, taskB, false, 5)
 
@@ -403,7 +450,7 @@ func TestManualResolveDuringOutageCreatesNewIncident(t *testing.T) {
 	}
 	svc := testService(t, repo, "manual-resolve.example")
 	task := testProbeTask(t, repo, svc.ID, srv.ID, 5)
-	hc := New(repo, false, 4)
+	hc := newTestChecker(repo, false, 4)
 
 	feed(t, hc, svc, task, false, 5)
 	incidents := allIncidents(t, repo)
@@ -451,7 +498,7 @@ func TestAutoMergeHonorsThreshold(t *testing.T) {
 	taskA := testProbeTask(t, repo, svcA.ID, srv.ID, 5)
 	taskB := testProbeTask(t, repo, svcB.ID, srv.ID, 5)
 
-	hc := New(repo, false, 4)
+	hc := newTestChecker(repo, false, 4)
 	feed(t, hc, svcA, taskA, false, 5)
 	feed(t, hc, svcB, taskB, false, 5)
 
@@ -482,7 +529,7 @@ func TestAutoMergeIgnoresStaleIncident(t *testing.T) {
 		t.Fatalf("insert stale incident: %v", err)
 	}
 
-	hc := New(repo, false, 4)
+	hc := newTestChecker(repo, false, 4)
 	feed(t, hc, svcB, taskB, false, 5)
 
 	incidents := allIncidents(t, repo)
@@ -574,7 +621,7 @@ func TestRestartDoesNotResolveMergedIncidentEarly(t *testing.T) {
 	taskB := testProbeTask(t, repo, svcB.ID, srv.ID, 5)
 
 	// 两个服务同时故障 → 自动合并成一个根事件
-	first := New(repo, false, 8)
+	first := newTestChecker(repo, false, 8)
 	feed(t, first, svcA, taskA, false, 5)
 	feed(t, first, svcB, taskB, false, 5)
 
@@ -583,7 +630,7 @@ func TestRestartDoesNotResolveMergedIncidentEarly(t *testing.T) {
 	}
 
 	// 模拟重启：新的检查器，内存里没有任何探测状态
-	second := New(repo, false, 8)
+	second := newTestChecker(repo, false, 8)
 
 	// 只有 A 恢复，B 还没被探测到
 	feed(t, second, svcA, taskA, true, 5)
@@ -614,7 +661,7 @@ func TestManualResolveAllowsImmediateNewIncident(t *testing.T) {
 	// trigger_count = 1：一次失败就应该建事件
 	task := testProbeTask(t, repo, svc.ID, srv.ID, 1)
 
-	hc := New(repo, false, 8)
+	hc := newTestChecker(repo, false, 8)
 	feed(t, hc, svc, task, false, 1)
 
 	roots := activeRoots(t, repo)

@@ -99,10 +99,23 @@ func (l Lang) IncidentTitle(service string) string {
 	return fmt.Sprintf(l.pick("服务 %s 异常", "%s service incident"), service)
 }
 
+// IncidentUnstableTitle 自动检测到短时间失败率过高（抖动/不稳定）时的事件标题
+func (l Lang) IncidentUnstableTitle(service string) string {
+	return fmt.Sprintf(l.pick("服务 %s 不稳定", "%s service unstable"), service)
+}
+
 // IncidentCreatedNote 事件创建时的进展说明
 func (l Lang) IncidentCreatedNote(service string) string {
 	return fmt.Sprintf(
 		l.pick("检测到 %s 服务连续异常，正在排查中", "Continuous failures detected on %s, investigating"),
+		service,
+	)
+}
+
+// IncidentUnstableCreatedNote 不稳定事件的创建说明
+func (l Lang) IncidentUnstableCreatedNote(service string) string {
+	return fmt.Sprintf(
+		l.pick("检测到 %s 服务短时间内失败率过高，运行不稳定，正在排查中", "High short-term failure rate detected on %s; service is unstable, investigating"),
 		service,
 	)
 }
@@ -123,6 +136,21 @@ func (l Lang) AlertBody(service, url, ts string) string {
 	}
 	return fmt.Sprintf(
 		"Service %s (%s) failed consecutive probes and an incident was created automatically.\n\nDetected at: %s",
+		service, url, ts,
+	)
+}
+
+// UnstableAlertSubject / UnstableAlertBody 服务不稳定通知
+func (l Lang) UnstableAlertSubject(service string) string {
+	return fmt.Sprintf(l.pick("服务不稳定告警: %s", "Service unstable: %s"), service)
+}
+
+func (l Lang) UnstableAlertBody(service, url, ts string) string {
+	if l.isZH() {
+		return fmt.Sprintf("服务 %s (%s) 短时间内失败率过高，运行不稳定，已自动创建故障事件。\n\n检测时间: %s", service, url, ts)
+	}
+	return fmt.Sprintf(
+		"Service %s (%s) has a high failure rate in a short period and is unstable; an incident was created automatically.\n\nDetected at: %s",
 		service, url, ts,
 	)
 }

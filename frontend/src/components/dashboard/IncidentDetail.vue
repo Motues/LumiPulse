@@ -4,6 +4,7 @@ import { api } from '../../api/client'
 import type { Incident, IncidentUpdate, Service } from '../../api/types'
 import { useToast } from '../../composables/useToast'
 import CustomSelect from './CustomSelect.vue'
+import ServiceTimeline from '../ServiceTimeline.vue'
 import { useI18n } from '../../composables/useI18n'
 
 const { t, formatDateTime } = useI18n()
@@ -258,7 +259,7 @@ const reversedUpdates = computed(() => {
         <button @click="openEdit" class="op-btn op-btn-edit p-1.5 rounded-lg" :title="t('admin.incident.edit')">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
         </button>
-        <button @click="emit('merge', incident)" v-if="incident.status !== 'resolved' && !incident.parentId" class="op-btn p-1.5 rounded-lg" :title="t('admin.incident.merge')">
+        <button @click="emit('merge', incident)" v-if="!incident.parentId" class="op-btn p-1.5 rounded-lg" :title="t('admin.incident.merge')">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0l-3-3m3 3l3-3M4 20h16" /></svg>
         </button>
         <button @click="handleDelete" class="op-btn op-btn-delete p-1.5 rounded-lg" :title="t('admin.incident.delete')">
@@ -321,6 +322,24 @@ const reversedUpdates = computed(() => {
         <div>
           <div class="mb-1" style="color: var(--text-color); opacity: 0.4;">{{ t('admin.incident.fieldUpdatedAt') }}</div>
           <div style="color: var(--text-color); opacity: 0.7;">{{ formatDateTime(incident.updatedAt) }}</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 服务级状态时间线 -->
+    <div v-if="incident.serviceTimelines && incident.serviceTimelines.length > 0" class="rounded-xl p-5 mb-6" style="background-color: var(--bg-color); border: 1px solid var(--button-border-color);">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <h3 class="font-bold" style="color: var(--text-color);">{{ t('admin.incident.serviceTimeline') }}</h3>
+        <div class="flex items-center gap-3 text-xs" style="color: var(--text-color); opacity: 0.55;">
+          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-sm" style="background-color: #34a761;"></span>{{ t('status.operational') }}</span>
+          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-sm" style="background-color: #fda305;"></span>{{ t('status.degraded') }}</span>
+          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-sm" style="background-color: #df2d2a;"></span>{{ t('status.outage') }}</span>
+          <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-sm" style="background-color: #3b82f6;"></span>{{ t('status.maintenance') }}</span>
+        </div>
+      </div>
+      <div class="space-y-1">
+        <div v-for="tl in incident.serviceTimelines" :key="tl.serviceId">
+          <ServiceTimeline :timeline="tl" />
         </div>
       </div>
     </div>

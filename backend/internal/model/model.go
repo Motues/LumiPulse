@@ -452,6 +452,26 @@ type Incident struct {
 	// Joined fields
 	Updates  []*IncidentUpdate `db:"-" json:"updates,omitempty"`
 	Children []*Incident       `db:"-" json:"children,omitempty"`
+	// ServiceTimelines 事件详情页服务级状态时间线（仅详情接口填充，不落库）。
+	ServiceTimelines []*ServiceTimeline `db:"-" json:"serviceTimelines,omitempty"`
+}
+
+// ServiceTimeline 某个受影响服务在事件起止时间内的状态时间线。
+// 合并事件中同一服务的多段事件会合并成一条不重叠的时间线。
+type ServiceTimeline struct {
+	ServiceID   int64              `json:"serviceId"`
+	ServiceName string             `json:"serviceName"`
+	Start       string             `json:"start"`
+	End         string             `json:"end"`
+	Segments    []*TimelineSegment `json:"segments"`
+}
+
+// TimelineSegment 时间线上的一段连续状态。状态值：
+// operational（正常）、degraded（异常/降级）、outage（故障）、maintenance（维护）。
+type TimelineSegment struct {
+	Start  string `json:"start"`
+	End    string `json:"end"`
+	Status string `json:"status"`
 }
 
 // IsActive 事件是否仍在处理中（未解决）。
@@ -738,8 +758,9 @@ type ReorderItem struct {
 type CreateIncidentRequest struct {
 	ServiceID int64  `json:"serviceId" binding:"required"`
 	Title     string `json:"title" binding:"required"`
-	Impact    string `json:"impact" binding:"required"` // minor, major, critical
-	Status    string `json:"status"`
+	// Impact 留空时使用系统设置中的默认影响等级（minor/major/critical）
+	Impact string `json:"impact"`
+	Status string `json:"status"`
 }
 type UpdateIncidentRequest struct {
 	Impact string `json:"impact"`

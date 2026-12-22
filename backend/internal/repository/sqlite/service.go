@@ -139,6 +139,17 @@ func (r *repo) GetServiceHistory(ctx context.Context, serviceID int64, days int)
 	return heartbeats, err
 }
 
+// GetServiceHeartbeatsBetween 返回 [from, to) 内的心跳，供检查器重启后恢复
+// 滑动窗口。from / to 使用与写入一致的 UTC RFC3339 格式。
+func (r *repo) GetServiceHeartbeatsBetween(ctx context.Context, serviceID int64, from, to string) ([]*model.Heartbeat, error) {
+	var heartbeats []*model.Heartbeat
+	query := `SELECT id, service_id, status, latency, message, created_at
+			  FROM Heartbeat WHERE service_id = ? AND created_at >= ? AND created_at < ?
+			  ORDER BY created_at ASC`
+	err := r.db.SelectContext(ctx, &heartbeats, query, serviceID, from, to)
+	return heartbeats, err
+}
+
 func (r *repo) ListHeartbeats(ctx context.Context, serviceID int64, statusFilter string, page, limit int) ([]*model.LogEntry, int64, error) {
 	conditions := []string{}
 	args := []interface{}{}

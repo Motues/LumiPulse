@@ -24,6 +24,10 @@ func (h *Handler) CreateIncident(c *gin.Context) {
 		return
 	}
 
+	if req.Impact == "" {
+		req.Impact = utils.DefaultIncidentImpact()
+	}
+
 	// Validate impact
 	switch req.Impact {
 	case "minor", "major", "critical":
@@ -390,6 +394,7 @@ func (h *Handler) GetAdminIncident(c *gin.Context) {
 		updates = []*model.IncidentUpdate{}
 	}
 	inc.Updates = updates
+	inc.ServiceTimelines = h.buildServiceTimelines(c.Request.Context(), inc)
 
 	c.JSON(http.StatusOK, model.APIResponse{
 		Code:    200,
@@ -430,10 +435,6 @@ func (h *Handler) MergeIncident(c *gin.Context) {
 		return
 	}
 
-	if source.Status == "resolved" {
-		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "Cannot merge a resolved incident"})
-		return
-	}
 	if source.ParentID != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "Source incident is already a child of another incident"})
 		return
@@ -442,10 +443,10 @@ func (h *Handler) MergeIncident(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "Target incident is a child event and cannot host other incidents"})
 		return
 	}
-	// 父事件已解决时不能接收子事件：解决时已经同步过子事件，之后挂进来的事件
-	// 不会再被解决，会在公开列表里彻底消失（幽灵事件）。
-	if target.Status == "resolved" {
-		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "Cannot merge into a resolved incident"})
+	// 已解决事件可以作为主事件或被合并事件，但未解决的源事件不能挂到已解决
+	// 主事件下，否则会变成公开列表与自动解决逻辑都看不到的幽灵子事件。
+	if target.Status == "resolved" && source.Status != "resolved" {
+		c.JSON(http.StatusBadRequest, gin.H{"code": 400, "message": "Cannot merge an unresolved incident into a resolved incident"})
 		return
 	}
 
@@ -479,6 +480,9 @@ func (h *Handler) MergeIncident(c *gin.Context) {
 
 	// Reload target with children
 	target, _ = h.Repo.GetIncident(c.Request.Context(), targetID)
+	if target != nil {
+		target.ServiceTimelines = h.buildServiceTimelines(c.Request.Context(), target)
+	}
 
 	h.InvalidateSummary()
 

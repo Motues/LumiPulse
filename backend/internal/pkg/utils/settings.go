@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"strings"
 	"sync"
 
 	"github.com/jmoiron/sqlx"
@@ -194,6 +195,21 @@ func ChangeAdminPassword(name, password string) error {
 func IsEmailEnabled() bool {
 	enabled := GetSetting("email_enabled")
 	return enabled != "false"
+}
+
+// DefaultIncidentImpact 返回新建事件（含自动创建）使用的默认影响等级。
+// 设置值非法或未配置时退回 major，保持自动事件的历史默认行为。
+func DefaultIncidentImpact() string {
+	switch strings.ToLower(strings.TrimSpace(GetSetting("default_incident_impact"))) {
+	case "minor":
+		return "minor"
+	case "major":
+		return "major"
+	case "critical":
+		return "critical"
+	default:
+		return "major"
+	}
 }
 
 func GetTemplate(key, fallback string) string {

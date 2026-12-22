@@ -29,7 +29,12 @@ const mergeSourceId = ref('')
 const mergeableIncidents = computed(() => {
   if (!mergeTarget.value) return []
   // 子事件已经挂在父事件下，不能再作为合并源（后端也会拒绝）
-  return incidents.value.filter(i => i.id !== mergeTarget.value!.id && i.status !== 'resolved' && !i.parentId)
+  // 已解决事件可以作为源事件；未解决事件不能并入已解决主事件（避免幽灵子事件）
+  return incidents.value.filter(i =>
+    i.id !== mergeTarget.value!.id &&
+    !i.parentId &&
+    !(mergeTarget.value!.status === 'resolved' && i.status !== 'resolved')
+  )
 })
 
 const mergeOptions = computed(() => {
@@ -40,10 +45,6 @@ const mergeOptions = computed(() => {
 })
 
 function openMerge(inc: Incident) {
-  if (inc.status === 'resolved') {
-    toast(t('admin.incident.cannotMergeResolved'))
-    return
-  }
   // 子事件不要再往下嵌套合并
   if (inc.parentId) {
     toast(t('admin.incident.cannotMergeChild'))
@@ -60,7 +61,11 @@ async function saveMerge() {
     await api.mergeIncident(mergeTarget.value.id, Number(mergeSourceId.value))
     showMerge.value = false
     toast(t('admin.incident.mergeSuccess'), 'success')
-    load()
+    if (selectedIncident.value) {
+      await handleDetailUpdated()
+    } else {
+      load()
+    }
   } catch (e: any) {
     toast(e.message || t('admin.incident.mergeFailed'))
   }
@@ -128,6 +133,7 @@ async function handleSplit(id: number) {
 const showForm = ref(false)
 const editing = ref<Incident | null>(null)
 const form = ref({ title: '', impact: 'minor', status: 'investigating', serviceId: 0 })
+const defaultImpact = ref<'minor' | 'major' | 'critical'>('major')
 
 // Service search
 const services = ref<(Service & { uptime: number; latency: number })[]>([])
@@ -244,6 +250,18 @@ async function loadServices() {
   }
 }
 
+async function loadDefaultImpact() {
+  try {
+    const res = await api.getSettings()
+    const v = res.data['default_incident_impact']
+    if (v === 'minor' || v === 'major' || v === 'critical') {
+      defaultImpact.value = v
+    }
+  } catch {
+    // 读取失败时保持 major 兜底，与后端默认值一致
+  }
+}
+
 const { markClean: cleanInc, handleClose: closeInc, restoreFromStorage: restoreInc } = useUnsavedChanges(form as any, 'inc_form')
 
 // Track dirty state for incident update form
@@ -252,7 +270,7 @@ watch(updateForm, (n, o) => { if (o.content !== undefined) updateDirty.value = t
 
 function openCreate() {
   editing.value = null
-  const defaults = { title: '', impact: 'minor', status: 'investigating', serviceId: 0 }
+  const defaults = { title: '', impact: defaultImpact.value, status: 'investigating', serviceId: 0 }
   form.value = { ...defaults }
   restoreInc()
   cleanInc()
@@ -336,6 +354,7 @@ async function saveUpdate() {
 onMounted(() => {
   load()
   loadServices()
+  loadDefaultImpact()
 })
 </script>
 
@@ -544,6 +563,7 @@ onMounted(() => {
         <div class="text-sm mb-4" style="color: var(--text-color); opacity: 0.5;">
           {{ t('admin.incident.mergeHint', { title: mergeTarget.title }) }}
         </div>
+        <p class="text-xs mb-4" style="color: var(--text-color); opacity: 0.45;">{{ t('admin.incident.mergeStatusHint') }}</p>
         <div class="space-y-4">
           <div>
             <label class="block text-sm font-medium mb-1" style="color: var(--text-color); opacity: 0.7;">{{ t('admin.incident.labelSelectIncident') }}</label>

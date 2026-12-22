@@ -53,6 +53,12 @@ type probeTaskState struct {
 	nextDue              time.Time // 下次到期探测时间（按服务自身 interval 计算）
 	// lastAlertAt 上次发送异常告警的时间，用于冷却窗口去重（见 alert_policy.go）
 	lastAlertAt time.Time
+	// outcomes 最近滑动窗口内的探测结果，用于识别间歇性不稳定（见 anomaly.go）。
+	outcomes []probeOutcome
+	// lastFailureAt 最近一次失败的时间，供恢复滞回判断使用。
+	lastFailureAt time.Time
+	// anomalyLoaded 是否已尝试从历史心跳恢复过窗口（只在状态首次创建时执行一次）。
+	anomalyLoaded bool
 }
 
 // 调度与并发参数
@@ -116,6 +122,8 @@ type HealthChecker struct {
 	// onDailyMaintenance 每日任务回调（归档月报后触发，用于发送月报邮件）。
 	// 注入而不是直接依赖 handler 包，避免 checker ↔ handler 循环依赖。
 	onDailyMaintenance func(context.Context, time.Time)
+	// now 当前时间（默认 time.Now）。测试中注入可控时钟以验证窗口/恢复时序。
+	now func() time.Time
 }
 
 // newHTTPClient 构造探测用客户端。
@@ -148,6 +156,7 @@ func New(repo repository.Repository, insecureSkipVerify bool, probeConcurrency i
 		insecureClient:   newHTTPClient(true),
 		states:           make(map[int64]*probeTaskState),
 		stop:             make(chan struct{}),
+		now:              time.Now,
 	}
 }
 
@@ -405,22 +414,46 @@ func (hc *HealthChecker) probeAndRecord(ctx context.Context, svc *model.Service,
 	}
 
 	// Auto-incident logic with probe task config
-	hc.trackProbeState(ctx, svc, task, isUp)
+	hc.trackProbeState(ctx, svc, task, isUp, inMaint[svc.ID])
 }
 
-func (hc *HealthChecker) trackProbeState(ctx context.Context, svc *model.Service, task *model.ProbeTask, isUp bool) {
+func (hc *HealthChecker) trackProbeState(ctx context.Context, svc *model.Service, task *model.ProbeTask, isUp bool, underMaintenance bool) {
+	now := hc.now()
+	cfg := loadAnomalyConfig()
+	window := cfg.triggerWindow(svc)
+
 	hc.mu.Lock()
 	st, exists := hc.states[svc.ID]
 	if !exists {
 		st = &probeTaskState{}
 		hc.states[svc.ID] = st
 	}
+	hc.mu.Unlock()
+
+	// 进程重启后内存状态为空：首次创建服务状态时从最近心跳恢复滑动窗口。
+	// 当前这次探测尚未写入窗口（probeAndRecord 已写心跳，但查询按 < now 截断），
+	// 因此下面追加本次结果不会重复计数。
+	if !exists && cfg.Enabled {
+		outcomes, lastFailure := hc.loadProbeOutcomes(ctx, svc, now, window)
+		hc.mu.Lock()
+		if current, ok := hc.states[svc.ID]; ok && current == st && !st.anomalyLoaded {
+			st.outcomes = outcomes
+			st.lastFailureAt = lastFailure
+			st.anomalyLoaded = true
+		}
+		hc.mu.Unlock()
+	}
+
 	triggerCount := task.TriggerCount
 
 	if isUp {
+		hc.mu.Lock()
 		st.consecutiveFailures = 0
 		st.consecutiveSuccesses++
-		shouldResolve := st.consecutiveSuccesses >= resolveAfterSuccesses
+		if !underMaintenance && cfg.Enabled {
+			appendProbeOutcome(st, now, true, window)
+		}
+		shouldResolve := st.consecutiveSuccesses >= resolveAfterSuccesses && cfg.stableForRecovery(st, svc, now)
 		incID := st.autoIncidentID
 		hc.mu.Unlock()
 
@@ -433,9 +466,16 @@ func (hc *HealthChecker) trackProbeState(ctx context.Context, svc *model.Service
 			}
 		}
 	} else {
+		hc.mu.Lock()
 		st.consecutiveSuccesses = 0
 		st.consecutiveFailures++
 		failCount := st.consecutiveFailures
+		if !underMaintenance && cfg.Enabled {
+			appendProbeOutcome(st, now, false, window)
+		}
+		// 连续失败是快速通道（完整离线）；短时间失败率过高则判定为不稳定，
+		// 覆盖「几分钟在线、几分钟离线」这类永远攒不够连续失败的抖动。
+		unstable := !underMaintenance && failCount < triggerCount && cfg.unstableTrigger(st, svc, now)
 		incID := st.autoIncidentID
 		hc.mu.Unlock()
 
@@ -455,7 +495,7 @@ func (hc *HealthChecker) trackProbeState(ctx context.Context, svc *model.Service
 			utils.Info("checker incident #%d for service %s is no longer active", staleID, svc.Name)
 		}
 
-		if failCount >= triggerCount && incID == 0 {
+		if (failCount >= triggerCount || unstable) && incID == 0 {
 			// Don't create incident if service is under active maintenance
 			maints, err := hc.repo.ListActiveMaintenancesByService(ctx, svc.ID)
 			if err == nil && inMaintenance(maints) {
@@ -475,7 +515,11 @@ func (hc *HealthChecker) trackProbeState(ctx context.Context, svc *model.Service
 				return
 			}
 
-			hc.createIncident(ctx, svc, task, st)
+			reason := incidentReasonConsecutive
+			if failCount < triggerCount {
+				reason = incidentReasonUnstable
+			}
+			hc.createIncident(ctx, svc, task, st, reason)
 		}
 	}
 }
@@ -572,17 +616,24 @@ func (hc *HealthChecker) tryResolveIncident(ctx context.Context, svc *model.Serv
 // 一封假的恢复邮件。只有该服务已经不再被探测（停用 / 探测任务被删除）时，
 // 才认为它不参与本次恢复判定。
 func (hc *HealthChecker) allServicesRecovered(ctx context.Context, serviceIDs []int64) bool {
+	now := hc.now()
+	cfg := loadAnomalyConfig()
 	for _, svcID := range serviceIDs {
+		var svc *model.Service
+		if s, err := hc.repo.GetService(ctx, svcID); err == nil {
+			svc = s
+		}
 		hc.mu.Lock()
 		st, ok := hc.states[svcID]
 		recovered := ok && st.consecutiveSuccesses >= resolveAfterSuccesses
+		stable := recovered && (svc == nil || cfg.stableForRecovery(st, svc, now))
 		hc.mu.Unlock()
 
-		if recovered {
+		if recovered && stable {
 			continue
 		}
 		if ok {
-			return false // 有状态但还没连续成功够次数
+			return false // 有状态但还没连续成功够次数或稳定时间不够
 		}
 		if hc.isProbeable(ctx, svcID) {
 			return false // 还在被探测，只是本进程还没探到它
@@ -733,8 +784,9 @@ func (hc *HealthChecker) resolveIncident(ctx context.Context, svc *model.Service
 	hc.notifyResolved(ctx, svc, downtimeSeconds, restoreIDs, fresh.ID)
 }
 
-func (hc *HealthChecker) createIncident(ctx context.Context, svc *model.Service, task *model.ProbeTask, st *probeTaskState) {
-	now := time.Now().Format(time.RFC3339)
+func (hc *HealthChecker) createIncident(ctx context.Context, svc *model.Service, task *model.ProbeTask, st *probeTaskState, reason incidentReason) {
+	now := hc.now().Format(time.RFC3339)
+	lang := i18n.Current()
 
 	hc.incidentMu.Lock()
 	// 并发兜底：同一个服务的两次探测可能同时越过失败阈值，这里再查一次，
@@ -748,10 +800,17 @@ func (hc *HealthChecker) createIncident(ctx context.Context, svc *model.Service,
 		return
 	}
 
+	title := lang.IncidentTitle(svc.Name)
+	createdNote := lang.IncidentCreatedNote(svc.Name)
+	if reason == incidentReasonUnstable {
+		title = lang.IncidentUnstableTitle(svc.Name)
+		createdNote = lang.IncidentUnstableCreatedNote(svc.Name)
+	}
+
 	inc := &model.Incident{
 		ServiceID:        svc.ID,
-		Title:            i18n.Current().IncidentTitle(svc.Name),
-		Impact:           "major",
+		Title:            title,
+		Impact:           utils.DefaultIncidentImpact(),
 		Status:           "investigating",
 		AffectedServices: fmt.Sprintf("%d", svc.ID),
 		CreatedAt:        now,
@@ -766,7 +825,7 @@ func (hc *HealthChecker) createIncident(ctx context.Context, svc *model.Service,
 	update := &model.IncidentUpdate{
 		IncidentID: inc.ID,
 		Status:     "investigating",
-		Content:    i18n.Current().IncidentCreatedNote(svc.Name),
+		Content:    createdNote,
 	}
 	hc.repo.CreateIncidentUpdate(ctx, update)
 
@@ -778,12 +837,12 @@ func (hc *HealthChecker) createIncident(ctx context.Context, svc *model.Service,
 	hc.mu.Unlock()
 	hc.incidentMu.Unlock()
 
-	utils.Info("checker auto-created incident #%d for service %s", inc.ID, svc.Name)
+	utils.Info("checker auto-created incident #%d for service %s (unstable=%v)", inc.ID, svc.Name, reason == incidentReasonUnstable)
 	hc.dataChanged()
 
 	// 冷却窗口内只通知一次：事件照常创建，仅抑制重复通知
 	if hc.allowAlert(svc.ID) {
-		hc.notifyAlert(ctx, svc, now, inc.Impact, inc.ID)
+		hc.notifyAlert(ctx, svc, now, inc.Impact, inc.ID, reason == incidentReasonUnstable)
 	} else {
 		utils.Info("checker suppressed alert for service %s (within cooldown)", svc.Name)
 	}
@@ -1291,8 +1350,8 @@ func sendIncidentAlertMail(serviceIDs []int64, meta utils.MailMeta, subject, bod
 
 // notifyAlert 发送服务异常通知。impact 用于判断是否穿透免打扰时段。
 // incidentID 只用于邮件记录，便于从邮件管理页追溯到具体事件。
-func (hc *HealthChecker) notifyAlert(ctx context.Context, svc *model.Service, ts, impact string, incidentID int64) {
-	subject, body := alertMessage(svc, ts)
+func (hc *HealthChecker) notifyAlert(ctx context.Context, svc *model.Service, ts, impact string, incidentID int64, unstable bool) {
+	subject, body := alertMessage(svc, ts, unstable)
 
 	// 邮件与 webhook 渠道相互独立，各自按自己的开关与订阅范围投递。
 	// webhook 不受免打扰影响：夜间仍能通过群机器人/手机收到，只是不往邮箱堆。

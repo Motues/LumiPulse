@@ -33,12 +33,14 @@ export const enUS: Record<string, string> = {
   'home.noMaintenance': 'No scheduled maintenance',
   'home.noMaintenanceHint': 'We will announce affected maintenance windows in advance.',
   'home.pastIncidents': 'Past incidents',
+  'home.viewAllIncidents': 'View all incidents',
   'home.viewServiceDetail': 'View service detail',
   'home.openServiceUrl': 'Open service URL',
   'home.affectedServices': 'Affected services',
   'home.createdAt': 'Created',
   'home.updatedAt': 'Last updated',
   'home.incidentTimeline': 'Incident timeline',
+  'home.serviceTimeline': 'Service status timeline',
   'home.noUpdates': 'No updates yet',
   'home.invalidIncident': 'Invalid incident identifier',
   'home.loadIncidentFailed': 'Failed to load incident details',
@@ -47,6 +49,12 @@ export const enUS: Record<string, string> = {
   'home.folderCollapse': 'Collapse and show the aggregated result only',
   'home.folderServiceCount': '{n} services',
   'home.poweredBy': 'Powered By LumiPulse',
+
+  // Public incident list
+  'incidents.empty': 'No incidents yet',
+  'incidents.prevPage': 'Previous',
+  'incidents.nextPage': 'Next',
+  'incidents.pageOf': 'Page {page} of {total}',
 
   // Maintenance plans
   'maintenance.startsIn': 'Starts {when}',

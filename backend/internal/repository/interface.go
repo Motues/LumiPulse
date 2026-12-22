@@ -31,6 +31,9 @@ type Repository interface {
 	// Heartbeat
 	CreateHeartbeat(ctx context.Context, h *model.Heartbeat) error
 	GetServiceHistory(ctx context.Context, serviceID int64, days int) ([]*model.Heartbeat, error)
+	// GetServiceHeartbeatsBetween 返回 [from, to) 内的原始心跳（UTC RFC3339），
+	// 用于进程重启后恢复异常检测的滑动窗口，不加载整个保留周期的数据。
+	GetServiceHeartbeatsBetween(ctx context.Context, serviceID int64, from, to string) ([]*model.Heartbeat, error)
 	GetLatestHeartbeat(ctx context.Context, serviceID int64) (*model.Heartbeat, error)
 	BatchGetLatestHeartbeats(ctx context.Context, serviceIDs []int64) (map[int64]*model.Heartbeat, error)
 	GetLatencyBuckets(ctx context.Context, serviceID int64, since string, bucketSeconds, maxBucket int) ([]*model.LatencyBucket, error)

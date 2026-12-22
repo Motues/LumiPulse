@@ -5,6 +5,8 @@ import (
 	"lumipluse-backend/internal/pkg/i18n"
 	"lumipluse-backend/internal/pkg/utils"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -230,6 +232,15 @@ var allowedSettingKeys = map[string]bool{
 	"webhook_secret":           true,
 	"webhook_events":           true,
 	"webhook_telegram_chat_id": true,
+	// 新建事件（自动创建与手动创建）的默认影响等级
+	"default_incident_impact": true,
+	// 抖动 / 不稳定异常检测（见 checker/anomaly.go）
+	"anomaly_detection_enabled":         true,
+	"anomaly_window_minutes":            true,
+	"anomaly_min_samples":               true,
+	"anomaly_min_failures":              true,
+	"anomaly_failure_threshold_percent": true,
+	"anomaly_recovery_minutes":          true,
 }
 
 // sensitiveSettingKeys 敏感设置项：读取时置空，写入时空值表示「保持不变」，
@@ -269,6 +280,21 @@ func (h *Handler) GetSettings(c *gin.Context) {
 			}
 		}
 	}
+	// 新功能设置项即使尚未写入数据库也返回默认值，方便管理端直接回显。
+	defaults := map[string]string{
+		"default_incident_impact":           "major",
+		"anomaly_detection_enabled":         "true",
+		"anomaly_window_minutes":            "10",
+		"anomaly_min_samples":               "5",
+		"anomaly_min_failures":              "3",
+		"anomaly_failure_threshold_percent": "30",
+		"anomaly_recovery_minutes":          "10",
+	}
+	for key, value := range defaults {
+		if _, ok := filtered[key]; !ok {
+			filtered[key] = value
+		}
+	}
 
 	c.JSON(http.StatusOK, model.APIResponse{
 		Code:    200,
@@ -306,6 +332,37 @@ func (h *Handler) UpdateSettings(c *gin.Context) {
 				Code:    400,
 				Message: "请先在「通知管理」中配置完整的 SMTP 信息并启用邮件通知",
 			})
+			return
+		}
+	}
+	if v, ok := body["default_incident_impact"]; ok {
+		switch v {
+		case "minor", "major", "critical":
+		default:
+			c.JSON(http.StatusBadRequest, model.APIResponse{Code: 400, Message: "默认影响等级必须为 minor、major 或 critical"})
+			return
+		}
+	}
+	if v, ok := body["anomaly_detection_enabled"]; ok && v != "true" && v != "false" {
+		c.JSON(http.StatusBadRequest, model.APIResponse{Code: 400, Message: "异常检测开关只能为 true 或 false"})
+		return
+	}
+	// 数值项做范围校验；与 checker 读取时的安全钳制保持一致。
+	anomalyRanges := map[string][2]int{
+		"anomaly_window_minutes":            {1, 1440},
+		"anomaly_min_samples":               {1, 1000},
+		"anomaly_min_failures":              {1, 10000},
+		"anomaly_failure_threshold_percent": {1, 100},
+		"anomaly_recovery_minutes":          {1, 1440},
+	}
+	for key, limits := range anomalyRanges {
+		v, ok := body[key]
+		if !ok {
+			continue
+		}
+		n, err := strconv.Atoi(strings.TrimSpace(v))
+		if err != nil || n < limits[0] || n > limits[1] {
+			c.JSON(http.StatusBadRequest, model.APIResponse{Code: 400, Message: "异常检测参数超出允许范围"})
 			return
 		}
 	}

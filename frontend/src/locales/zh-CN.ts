@@ -33,12 +33,14 @@ export const zhCN: Record<string, string> = {
   'home.noMaintenance': '暂无计划的维护',
   'home.noMaintenanceHint': '我们会提前通知受影响的服务维护计划。',
   'home.pastIncidents': '过去事件',
+  'home.viewAllIncidents': '查看全部事件',
   'home.viewServiceDetail': '查看服务详情',
   'home.openServiceUrl': '打开服务网址',
   'home.affectedServices': '受影响服务',
   'home.createdAt': '创建时间',
   'home.updatedAt': '最后更新',
   'home.incidentTimeline': '事件时间线',
+  'home.serviceTimeline': '服务状态时间线',
   'home.noUpdates': '暂无更新记录',
   'home.invalidIncident': '无效的事件标识',
   'home.loadIncidentFailed': '加载事件详情失败',
@@ -47,6 +49,12 @@ export const zhCN: Record<string, string> = {
   'home.folderCollapse': '收起分组，只看融合结果',
   'home.folderServiceCount': '{n} 个服务',
   'home.poweredBy': 'Powered By LumiPulse',
+
+  // 公开事件列表
+  'incidents.empty': '暂无事件记录',
+  'incidents.prevPage': '上一页',
+  'incidents.nextPage': '下一页',
+  'incidents.pageOf': '第 {page} / {total} 页',
 
   // 维护计划
   'maintenance.startsIn': '{when}开始',

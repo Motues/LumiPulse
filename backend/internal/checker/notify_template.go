@@ -55,15 +55,21 @@ func emailSiteName() string {
 }
 
 // alertMessage 服务异常通知的主题与正文
-func alertMessage(svc *model.Service, ts string) (subject, body string) {
+func alertMessage(svc *model.Service, ts string, unstable bool) (subject, body string) {
 	lang := i18n.Current()
 	vars := templateVars()
 	vars["service"] = svc.Name
 	vars["url"] = svc.URL
 	vars["time"] = ts
 
-	subject = renderTemplate(settingTplAlertSubject, lang.AlertSubject(svc.Name), vars)
-	body = renderTemplate(settingTplAlertBody, lang.AlertBody(svc.Name, svc.URL, ts), vars)
+	fallbackSubject := lang.AlertSubject(svc.Name)
+	fallbackBody := lang.AlertBody(svc.Name, svc.URL, ts)
+	if unstable {
+		fallbackSubject = lang.UnstableAlertSubject(svc.Name)
+		fallbackBody = lang.UnstableAlertBody(svc.Name, svc.URL, ts)
+	}
+	subject = renderTemplate(settingTplAlertSubject, fallbackSubject, vars)
+	body = renderTemplate(settingTplAlertBody, fallbackBody, vars)
 	return subject, body
 }
 

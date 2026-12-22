@@ -857,6 +857,7 @@ func (h *Handler) GetPublicIncident(c *gin.Context) {
 	}
 	inc.Updates = filtered
 	sanitizeIncidentPostmortem(inc)
+	inc.ServiceTimelines = h.buildServiceTimelines(c.Request.Context(), inc)
 
 	c.JSON(http.StatusOK, model.APIResponse{
 		Code:    200,

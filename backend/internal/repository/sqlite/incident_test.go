@@ -356,3 +356,76 @@ func TestBreakIncidentCycles(t *testing.T) {
 		t.Fatalf("重复修复应当无改动: n=%d err=%v", n, err)
 	}
 }
+
+// 已解决事件可作为被合并事件合入未解决主事件：子树整体重挂、服务取并集，
+// 且被合并事件及其子事件保持各自的已解决状态。
+func TestMergeResolvedSourcePreservesStatuses(t *testing.T) {
+	r, db := newTestRepo(t)
+	svc1 := newTestService(t, r, "svc-1")
+	svc2 := newTestService(t, r, "svc-2")
+	svc3 := newTestService(t, r, "svc-3")
+
+	target := newTestIncident(t, r, svc1, "investigating", "1")
+	source := newTestIncident(t, r, svc2, "resolved", "2")
+	child := newTestIncident(t, r, svc3, "resolved", "3")
+	if err := r.MergeIncidents(context.Background(), source.ID, child.ID); err != nil {
+		t.Fatalf("合并已解决子事件失败: %v", err)
+	}
+
+	if err := r.MergeIncidents(context.Background(), target.ID, source.ID); err != nil {
+		t.Fatalf("合并已解决事件到未解决主事件失败: %v", err)
+	}
+
+	parents := incidentParents(t, db)
+	if parents[source.ID] != target.ID || parents[child.ID] != target.ID {
+		t.Fatalf("源事件及其子事件都应挂到主事件下: %v", parents)
+	}
+
+	for id, want := range map[int64]string{target.ID: "investigating", source.ID: "resolved", child.ID: "resolved"} {
+		var status string
+		if err := db.Get(&status, `SELECT status FROM Incident WHERE id = ?`, id); err != nil {
+			t.Fatalf("读取事件 %d 状态失败: %v", id, err)
+		}
+		if status != want {
+			t.Fatalf("事件 %d 合并后状态应保持 %s, got=%s", id, want, status)
+		}
+	}
+
+	var affected string
+	if err := db.Get(&affected, `SELECT affected_services FROM Incident WHERE id = ?`, target.ID); err != nil {
+		t.Fatalf("读取 affected_services 失败: %v", err)
+	}
+	got := parseServiceIDList(affected)
+	if len(got) != 3 {
+		t.Fatalf("主事件受影响服务应取并集，got=%v", got)
+	}
+	assertNoCycle(t, db)
+}
+
+// 主事件也是已解决事件时，两个已解决事件仍然可以合并整理历史事件。
+func TestMergeResolvedIntoResolved(t *testing.T) {
+	r, db := newTestRepo(t)
+	svc1 := newTestService(t, r, "svc-1")
+	svc2 := newTestService(t, r, "svc-2")
+
+	target := newTestIncident(t, r, svc1, "resolved", "1")
+	source := newTestIncident(t, r, svc2, "resolved", "2")
+	if err := r.MergeIncidents(context.Background(), target.ID, source.ID); err != nil {
+		t.Fatalf("已解决事件之间合并失败: %v", err)
+	}
+
+	parents := incidentParents(t, db)
+	if parents[source.ID] != target.ID {
+		t.Fatalf("源事件应挂到已解决主事件下: %v", parents)
+	}
+	for _, id := range []int64{target.ID, source.ID} {
+		var status string
+		if err := db.Get(&status, `SELECT status FROM Incident WHERE id = ?`, id); err != nil {
+			t.Fatalf("读取状态失败: %v", err)
+		}
+		if status != "resolved" {
+			t.Fatalf("已解决事件合并后状态不应变化: id=%d status=%s", id, status)
+		}
+	}
+	assertNoCycle(t, db)
+}

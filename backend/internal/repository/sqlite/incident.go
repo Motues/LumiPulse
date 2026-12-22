@@ -308,9 +308,10 @@ func (r *repo) MergeIncidents(ctx context.Context, targetID, sourceID int64) err
 		return err
 	}
 
-	// 父事件已解决时不能接收子事件：解决时已经同步过子事件，之后挂进来的
-	// 事件不会再被解决，会在公开列表里彻底消失（幽灵事件）。
-	if target.Status == "resolved" || source.Status == "resolved" {
+	// 已解决事件允许参与合并：主事件可以是已解决事件、被合并事件也可以是
+	// 已解决事件，合并后子事件保持自身状态。但未解决的源事件不能被挂到已
+	// 解决的主事件下，否则它既不在活跃根事件里，也不会被自动解决（幽灵事件）。
+	if target.Status == "resolved" && source.Status != "resolved" {
 		return repository.ErrIncidentConflict
 	}
 	// 双方都必须是根事件：这是防止 A→B 与 B→A 同时成立的第一道闸。
@@ -332,11 +333,11 @@ func (r *repo) MergeIncidents(ctx context.Context, targetID, sourceID int64) err
 
 	now := time.Now().Format(time.RFC3339)
 
-	// 条件更新：在写入的那一刻再校验一次「仍是根事件且未解决」。
+	// 条件更新：在写入的那一刻再校验一次「仍是根事件」。
 	// 并发合并的第二个事务会在这里拿到 0 行并整笔回滚。
 	res, err := tx.ExecContext(ctx,
 		`UPDATE Incident SET parent_id = ?, updated_at = ?
-		 WHERE id = ? AND parent_id IS NULL AND status != 'resolved'`,
+		 WHERE id = ? AND parent_id IS NULL`,
 		target.ID, now, source.ID)
 	if err != nil {
 		return err

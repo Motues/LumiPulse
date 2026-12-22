@@ -141,6 +141,25 @@ export interface Incident {
   lastEscalatedAt?: string
   updates: IncidentUpdate[]
   children?: Incident[]
+	/** 事件详情页的服务级状态时间线（仅详情接口返回） */
+	serviceTimelines?: ServiceTimeline[]
+}
+
+/** 事件时间线上的一段连续状态 */
+export interface TimelineSegment {
+  start: string
+  end: string
+  /** operational / degraded / outage / maintenance */
+  status: string
+}
+
+/** 单个受影响服务在事件时间范围内的状态时间线 */
+export interface ServiceTimeline {
+  serviceId: number
+  serviceName: string
+  start: string
+  end: string
+  segments: TimelineSegment[]
 }
 
 export interface Maintenance {
