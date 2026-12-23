@@ -69,7 +69,8 @@ type Repository interface {
 	// ListIncidentsWithChildren 管理端事件列表：根事件与子事件都返回。
 	// 自动合并产生的子事件不在公开列表展示，但管理端必须能看到，
 	// 否则会出现"邮件告警了、事件管理里却找不到"的情况。
-	ListIncidentsWithChildren(ctx context.Context, page, limit int) ([]*model.Incident, int64, error)
+	// hideChildren 为 true 时只返回根事件（管理端列表「隐藏子事件」开关）。
+	ListIncidentsWithChildren(ctx context.Context, page, limit int, hideChildren bool) ([]*model.Incident, int64, error)
 	ListActiveIncidents(ctx context.Context) ([]*model.Incident, error)
 	ListServiceIncidents(ctx context.Context, serviceID int64, days int) ([]*model.Incident, error)
 	ListIncidentsSince(ctx context.Context, days int) ([]*model.Incident, error)

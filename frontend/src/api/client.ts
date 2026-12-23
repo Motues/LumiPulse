@@ -157,8 +157,8 @@ export const api = {
     request<ApiResponse<void>>('PUT', '/admin/services/reorder', { services }, true),
 
   // Admin - Incidents
-  getAdminIncidents: (page = 1, limit = 20) =>
-    request<ApiResponse<{ incidents: import('./types').Incident[]; pagination: import('./types').Pagination }>>('GET', `/admin/incidents?page=${page}&limit=${limit}`, undefined, true),
+  getAdminIncidents: (page = 1, limit = 20, hideChildren = false) =>
+    request<ApiResponse<{ incidents: import('./types').Incident[]; pagination: import('./types').Pagination }>>('GET', `/admin/incidents?page=${page}&limit=${limit}${hideChildren ? '&hideChildren=true' : ''}`, undefined, true),
   createIncident: (data: any) =>
     request<ApiResponse<import('./types').Incident>>('POST', '/admin/incidents', data, true),
   updateIncident: (id: number, data: any) =>

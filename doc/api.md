@@ -878,7 +878,8 @@ GET /api/v1/incidents/:hash
 `serviceTimelines` 仅事件详情接口返回：按事件起止时间（未解决事件截止当前时刻；合并事件会扩展到
 整棵事件树的最早开始/最晚结束）为每个受影响服务给出一段连续状态。`status` 取值：
 `operational`（正常）、`degraded`（异常/降级）、`outage`（故障）、`maintenance`（维护，优先于其他状态）。
-同一服务在合并树里存在多段事件时区间会自动合并，不会重复或重叠。
+同一服务在合并树里存在多段事件时会先对区间求并集（重叠或首尾相接的区间合并为一段，
+取区间内最高影响等级），不会重复或重叠；维护窗口仍优先于事件状态。
 
 > **事后复盘（Postmortem）**：`rootCause` / `resolution` / `postmortemUrl` 三个字段仅在
 > 该事件勾选了「对外公开复盘」（`postmortemPublic: true`）时才会返回；未勾选时后端会

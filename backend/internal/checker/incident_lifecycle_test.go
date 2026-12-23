@@ -68,7 +68,7 @@ func testServer(t *testing.T, repo repository.Repository, threshold int) *model.
 func allIncidents(t *testing.T, repo repository.Repository) []*model.Incident {
 	t.Helper()
 
-	incidents, _, err := repo.ListIncidentsWithChildren(context.Background(), 1, 100)
+	incidents, _, err := repo.ListIncidentsWithChildren(context.Background(), 1, 100, false)
 	if err != nil {
 		t.Fatalf("list incidents: %v", err)
 	}

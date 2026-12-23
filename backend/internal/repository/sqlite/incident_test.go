@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"testing"
 
@@ -428,4 +429,63 @@ func TestMergeResolvedIntoResolved(t *testing.T) {
 		}
 	}
 	assertNoCycle(t, db)
+}
+
+// 管理端列表「隐藏子事件」：只返回根事件，分页总数也不包含子事件。
+func TestListIncidentsWithChildrenHideChildren(t *testing.T) {
+	r, _ := newTestRepo(t)
+	svc1 := newTestService(t, r, "svc-1")
+	svc2 := newTestService(t, r, "svc-2")
+
+	parent := newTestIncident(t, r, svc1, "investigating", "1")
+	child := newTestIncident(t, r, svc2, "investigating", "2")
+	if err := r.MergeIncidents(context.Background(), parent.ID, child.ID); err != nil {
+		t.Fatalf("合并失败: %v", err)
+	}
+
+	all, total, err := r.ListIncidentsWithChildren(context.Background(), 1, 20, false)
+	if err != nil {
+		t.Fatalf("查询全部事件失败: %v", err)
+	}
+	if total != 2 || len(all) != 2 {
+		t.Fatalf("默认应同时返回根事件与子事件: total=%d len=%d", total, len(all))
+	}
+
+	roots, rootTotal, err := r.ListIncidentsWithChildren(context.Background(), 1, 20, true)
+	if err != nil {
+		t.Fatalf("查询根事件失败: %v", err)
+	}
+	if rootTotal != 1 || len(roots) != 1 {
+		t.Fatalf("隐藏子事件后应只返回根事件: total=%d len=%d", rootTotal, len(roots))
+	}
+	if roots[0].ID != parent.ID {
+		t.Fatalf("根事件 ID 不正确: got=%d want=%d", roots[0].ID, parent.ID)
+	}
+}
+
+func TestCreateResolvedIncidentPersistsResolvedAt(t *testing.T) {
+	r, db := newTestRepo(t)
+	svc := newTestService(t, r, "svc-1")
+
+	inc := &model.Incident{
+		ServiceID:        svc.ID,
+		Title:            "already resolved",
+		Impact:           "major",
+		Status:           "resolved",
+		AffectedServices: strconv.FormatInt(svc.ID, 10),
+	}
+	if err := r.CreateIncident(context.Background(), inc); err != nil {
+		t.Fatalf("create incident: %v", err)
+	}
+	if inc.ResolvedAt == nil || *inc.ResolvedAt == "" {
+		t.Fatalf("创建已解决事件时应返回 resolvedAt")
+	}
+
+	var resolvedAt sql.NullString
+	if err := db.Get(&resolvedAt, `SELECT resolved_at FROM Incident WHERE id = ?`, inc.ID); err != nil {
+		t.Fatalf("read resolved_at: %v", err)
+	}
+	if !resolvedAt.Valid || resolvedAt.String == "" {
+		t.Fatalf("创建已解决事件时应把 resolved_at 写入数据库")
+	}
 }

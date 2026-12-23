@@ -23,6 +23,36 @@ type timelineSpan struct {
 	rank  int
 }
 
+// mergeEventSpans 对同一服务的事件区间求并集：重叠或首尾相接的区间合并为
+// 一个连续区间，并取该区间内最高的影响等级，保证合并多个子事件后同一服务
+// 不会出现多段相邻的异常区间。
+func mergeEventSpans(spans []timelineSpan) []timelineSpan {
+	if len(spans) < 2 {
+		return spans
+	}
+	sorted := append([]timelineSpan(nil), spans...)
+	sort.Slice(sorted, func(i, j int) bool {
+		if sorted[i].start.Equal(sorted[j].start) {
+			return sorted[i].rank > sorted[j].rank
+		}
+		return sorted[i].start.Before(sorted[j].start)
+	})
+	merged := make([]timelineSpan, 0, len(sorted))
+	for _, sp := range sorted {
+		if n := len(merged); n > 0 && !sp.start.After(merged[n-1].end) {
+			if sp.end.After(merged[n-1].end) {
+				merged[n-1].end = sp.end
+			}
+			if sp.rank > merged[n-1].rank {
+				merged[n-1].rank = sp.rank
+			}
+			continue
+		}
+		merged = append(merged, sp)
+	}
+	return merged
+}
+
 func timelineStatusByRank(rank int) string {
 	switch rank {
 	case timelineRankMaintenance:
@@ -202,6 +232,12 @@ func (h *Handler) buildServiceTimelines(ctx context.Context, root *model.Inciden
 			end:   end,
 			rank:  timelineRankByImpact(node.Impact),
 		})
+	}
+
+	// 同一服务的多个事件区间先求并集再叠加维护窗口，避免合并子事件后
+	// 同一段异常时间被不同影响等级拆成多条相邻分段。
+	for sid, spans := range spansByService {
+		spansByService[sid] = mergeEventSpans(spans)
 	}
 
 	// 维护窗口：只对受该维护影响的服务着色，并裁剪到事件时间范围内。

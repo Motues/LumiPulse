@@ -332,10 +332,11 @@ func (h *Handler) AdminListIncidents(c *gin.Context) {
 	if limit < 1 || limit > 50 {
 		limit = 20
 	}
+	hideChildren := c.Query("hideChildren") == "true" || c.Query("hideChildren") == "1"
 
 	// 管理端列表包含子事件：自动合并后的子事件不会在公开页出现，
 	// 但后台必须能看到，避免"收到告警邮件却找不到事件"。
-	incidents, total, err := h.Repo.ListIncidentsWithChildren(c.Request.Context(), page, limit)
+	incidents, total, err := h.Repo.ListIncidentsWithChildren(c.Request.Context(), page, limit, hideChildren)
 	if err != nil {
 		utils.Error("list incidents failed: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"code": 500, "message": "Failed to fetch incidents"})

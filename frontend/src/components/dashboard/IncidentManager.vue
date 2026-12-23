@@ -15,6 +15,7 @@ const loading = ref(true)
 const page = ref(1)
 const totalPage = ref(0)
 const limit = 15
+const hideChildren = ref(false)
 const { show: toast } = useToast()
 
 // Detail view
@@ -39,8 +40,9 @@ const mergeableIncidents = computed(() => {
 
 const mergeOptions = computed(() => {
   return mergeableIncidents.value.map(inc => ({
-    label: inc.title,
+    label: `#${inc.id} ${inc.title}`,
     value: String(inc.id),
+    description: t('admin.incident.mergeOptionTime', { time: formatDateTime(inc.createdAt) }),
   }))
 })
 
@@ -191,7 +193,7 @@ const impactClass = (s: string) => {
 async function load() {
   loading.value = true
   try {
-    const res = await api.getAdminIncidents(page.value, limit)
+    const res = await api.getAdminIncidents(page.value, limit, hideChildren.value)
     incidents.value = res.data.incidents
     totalPage.value = res.data.pagination.totalPage
   } catch (e: any) {
@@ -199,6 +201,11 @@ async function load() {
   } finally {
     loading.value = false
   }
+}
+
+function onHideChildrenChange() {
+  page.value = 1
+  load()
 }
 
 /**
@@ -378,10 +385,27 @@ onMounted(() => {
     <template v-else>
     <div class="flex justify-between items-center mb-4">
       <h2 class="text-lg font-bold" style="color: var(--text-color);">{{ t('admin.incident.listTitle') }}</h2>
-      <button @click="openCreate" class="bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-medium px-4 py-2 rounded-lg flex items-center gap-1 transition-colors">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" /></svg>
-        {{ t('admin.incident.create') }}
-      </button>
+      <div class="flex items-center gap-4">
+        <label class="flex items-center gap-2 text-sm cursor-pointer select-none" style="color: var(--text-color);">
+          <input type="checkbox" v-model="hideChildren" @change="onHideChildrenChange" class="sr-only" />
+          <span
+            class="flex items-center rounded-full transition-colors duration-200"
+            :class="hideChildren ? 'bg-emerald-500' : 'bg-gray-300 dark:bg-gray-600'"
+            style="width: 36px; height: 20px; flex-shrink: 0;"
+          >
+            <span
+              class="bg-white rounded-full shadow transition-transform duration-200"
+              :class="hideChildren ? 'translate-x-[17px]' : 'translate-x-[2px]'"
+              style="width: 15px; height: 15px;"
+            ></span>
+          </span>
+          <span class="opacity-70">{{ t('admin.incident.hideChildren') }}</span>
+        </label>
+        <button @click="openCreate" class="bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-medium px-4 py-2 rounded-lg flex items-center gap-1 transition-colors">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" /></svg>
+          {{ t('admin.incident.create') }}
+        </button>
+      </div>
     </div>
 
     <div v-if="loading" class="text-center py-12" style="color: var(--text-color); opacity: 0.4;">{{ t('common.loading') }}</div>
@@ -391,6 +415,7 @@ onMounted(() => {
         <table class="w-full text-left text-sm">
         <thead class="text-xs" style="color: var(--text-color); opacity: 0.4; background-color: var(--button-hover-color); opacity: 0.5; border-bottom: 1px solid var(--button-border-color);">
           <tr>
+            <th class="px-6 py-3 font-medium">{{ t('admin.incident.colSeq') }}</th>
             <th class="px-6 py-3 font-medium">{{ t('admin.incident.colTitle') }}</th>
             <th class="px-6 py-3 font-medium">{{ t('admin.incident.colImpact') }}</th>
             <th class="px-6 py-3 font-medium">{{ t('admin.incident.colAck') }}</th>
@@ -401,6 +426,7 @@ onMounted(() => {
         </thead>
         <tbody class="divide-y">
           <tr v-for="inc in incidents" :key="inc.id" @click="openDetail(inc)" class="cursor-pointer hover:bg-[var(--button-hover-color)]">
+            <td class="px-6 py-4 text-xs whitespace-nowrap" style="color: var(--text-color); opacity: 0.6;">#{{ inc.id }}</td>
             <td class="px-6 py-4 font-bold" style="color: var(--text-color);">
               {{ inc.title }}
               <span

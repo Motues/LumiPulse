@@ -18,6 +18,7 @@ export const adminIncidentZh: Record<string, string> = {
   'admin.incident.backToList': '返回列表',
 
   // 表头
+  'admin.incident.colSeq': '事件序号',
   'admin.incident.colTitle': '标题',
   'admin.incident.colImpact': '影响',
   'admin.incident.colAck': '确认',
@@ -67,6 +68,7 @@ export const adminIncidentZh: Record<string, string> = {
   // 子事件 / 时间线
   'admin.incident.childrenTitle': '子事件（{n}）',
   'admin.incident.childBadge': '子事件 #{parent}',
+  'admin.incident.hideChildren': '隐藏子事件',
   'admin.incident.splitOut': '拆分出去',
   'admin.incident.timeline': '事件经过',
   'admin.incident.serviceTimeline': '服务状态时间线',
@@ -88,6 +90,7 @@ export const adminIncidentZh: Record<string, string> = {
   // 合并
   'admin.incident.mergeTitle': '合并事件',
   'admin.incident.mergeHint': '选择要合并至「{title}」的事件',
+  'admin.incident.mergeOptionTime': '发生时间：{time}',
   'admin.incident.mergeStatusHint': '已解决事件也可合并；其子事件会全部转为主事件的子事件并保持各自状态，同一服务的时间线会自动合并。',
   'admin.incident.noMergeableIncident': '没有可合并的事件',
   'admin.incident.cannotMergeResolved': '已解决的事件不能合并',
@@ -237,6 +240,7 @@ export const adminIncidentEn: Record<string, string> = {
   'admin.incident.backToList': 'Back to list',
 
   // Table headers
+  'admin.incident.colSeq': 'Event No.',
   'admin.incident.colTitle': 'Title',
   'admin.incident.colImpact': 'Impact',
   'admin.incident.colAck': 'Acknowledged',
@@ -286,6 +290,7 @@ export const adminIncidentEn: Record<string, string> = {
   // Sub-incidents / timeline
   'admin.incident.childrenTitle': 'Sub-incidents ({n})',
   'admin.incident.childBadge': 'Sub-incident #{parent}',
+  'admin.incident.hideChildren': 'Hide sub-incidents',
   'admin.incident.splitOut': 'Split out',
   'admin.incident.timeline': 'Incident timeline',
   'admin.incident.serviceTimeline': 'Service status timeline',
@@ -307,6 +312,7 @@ export const adminIncidentEn: Record<string, string> = {
   // Merge
   'admin.incident.mergeTitle': 'Merge incidents',
   'admin.incident.mergeHint': 'Select the incident to merge into “{title}”',
+  'admin.incident.mergeOptionTime': 'Occurred: {time}',
   'admin.incident.mergeStatusHint': 'Resolved incidents can also be merged. Their sub-events become sub-events of the target and keep their own statuses; timelines for the same service are merged automatically.',
   'admin.incident.noMergeableIncident': 'No incidents available to merge',
   'admin.incident.cannotMergeResolved': 'Resolved incidents cannot be merged',

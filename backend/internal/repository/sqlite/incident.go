@@ -23,11 +23,15 @@ func (r *repo) CreateIncident(ctx context.Context, inc *model.Incident) error {
 	if inc.ParentID != nil {
 		parentID = *inc.ParentID
 	}
+	var resolvedAt interface{}
+	if inc.Status == "resolved" {
+		resolvedAt = now
+	}
 	query := `INSERT INTO Incident (public_hash, service_id, title, impact, status, affected_services, parent_id, resolved_at,
 	                   root_cause, resolution, postmortem_url, postmortem_public, created_at, updated_at)
 				  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	res, err := r.db.ExecContext(ctx, query, inc.PublicHash, inc.ServiceID, inc.Title, inc.Impact, inc.Status,
-		inc.AffectedServices, parentID, nil, inc.RootCause, inc.Resolution, inc.PostmortemURL, inc.PostmortemPublic, now, now)
+		inc.AffectedServices, parentID, resolvedAt, inc.RootCause, inc.Resolution, inc.PostmortemURL, inc.PostmortemPublic, now, now)
 	if err != nil {
 		return err
 	}
@@ -84,15 +88,19 @@ func (r *repo) ListIncidents(ctx context.Context, page, limit int) ([]*model.Inc
 
 // ListIncidentsWithChildren 管理端列表：根事件与子事件一起返回，按时间倒序。
 // 子事件会带 parent_id，前端据此展示"子事件 #N"角标。
-func (r *repo) ListIncidentsWithChildren(ctx context.Context, page, limit int) ([]*model.Incident, int64, error) {
+func (r *repo) ListIncidentsWithChildren(ctx context.Context, page, limit int, hideChildren bool) ([]*model.Incident, int64, error) {
+	where := ""
+	if hideChildren {
+		where = " WHERE parent_id IS NULL"
+	}
 	var total int64
-	if err := r.db.GetContext(ctx, &total, "SELECT COUNT(*) FROM Incident"); err != nil {
+	if err := r.db.GetContext(ctx, &total, "SELECT COUNT(*) FROM Incident"+where); err != nil {
 		return nil, 0, err
 	}
 
 	offset := (page - 1) * limit
 	var incidents []*model.Incident
-	query := `SELECT * FROM Incident ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`
+	query := `SELECT * FROM Incident` + where + ` ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`
 	err := r.db.SelectContext(ctx, &incidents, query, limit, offset)
 	return incidents, total, err
 }
